@@ -101,27 +101,37 @@
 
 <div class="grid gap-6 lg:grid-cols-3">
     <div class="space-y-6 lg:col-span-2">
-        {{-- Erste Schritte --}}
+        {{-- Erste Schritte (pro Browser ausblendbar) --}}
         @if (count($setup) > 0)
-            <section>
-                <h2 class="mb-2 text-sm font-semibold text-gray-900">Erste Schritte</h2>
-                <ul class="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white">
-                    @foreach ($setup as $step)
-                        <li>
-                            <a href="{{ $step['url'] }}" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50">
-                                <span class="h-4 w-4 shrink-0 rounded-full border-2 border-gray-300" aria-hidden="true"></span>
-                                <span class="min-w-0 flex-1">
-                                    <span class="block font-medium text-gray-900">{{ $step['label'] }}</span>
-                                    <span class="block text-gray-500">{{ $step['detail'] }}</span>
-                                </span>
-                                <x-icon name="arrow-right" class="h-4 w-4 text-gray-400" />
-                            </a>
-                        </li>
-                    @endforeach
-                </ul>
+            <section x-data="{
+                        hidden: (() => { try { return localStorage.getItem('dashboard_setup_hidden') === '1'; } catch (e) { return false; } })(),
+                        set(v) { this.hidden = v; try { localStorage.setItem('dashboard_setup_hidden', v ? '1' : '0'); } catch (e) {} },
+                     }">
+                <div x-show="! hidden" x-cloak>
+                    <div class="mb-2 flex items-center justify-between gap-4">
+                        <h2 class="text-sm font-semibold text-gray-900">Erste Schritte</h2>
+                        <button type="button" @click="set(true)" class="text-xs text-gray-500 hover:text-gray-800">Ausblenden</button>
+                    </div>
+                    <ul class="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white">
+                        @foreach ($setup as $step)
+                            <li>
+                                <a href="{{ $step['url'] }}" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50">
+                                    <span class="h-4 w-4 shrink-0 rounded-full border-2 border-gray-300" aria-hidden="true"></span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block font-medium text-gray-900">{{ $step['label'] }}</span>
+                                        <span class="block text-gray-500">{{ $step['detail'] }}</span>
+                                    </span>
+                                    <x-icon name="arrow-right" class="h-4 w-4 text-gray-400" />
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+                <button type="button" x-show="hidden" x-cloak @click="set(false)" class="text-xs text-gray-500 hover:text-gray-800">
+                    Erste Schritte wieder einblenden ({{ count($setup) }})
+                </button>
             </section>
         @endif
-
         {{-- Letzte Anmeldungen --}}
         <section>
             <div class="mb-2 flex items-center justify-between gap-4">

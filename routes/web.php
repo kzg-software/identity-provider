@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\OidcKeyController;
 use App\Http\Controllers\Admin\ProviderController;
 use App\Http\Controllers\Admin\SamlCertificateController;
 use App\Http\Controllers\Admin\ScimController;
+use App\Http\Controllers\Admin\SearchController;
 use App\Http\Controllers\Admin\SessionController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\SystemStatusController;
@@ -294,6 +295,7 @@ Route::middleware('auth')->group(function () {
         Route::post('backups/auto/run', [BackupController::class, 'runAuto'])->name('backups.auto.run');
         Route::post('backups/auto/test', [BackupController::class, 'testDestination'])->name('backups.auto.test');
 
+        Route::get('search', SearchController::class)->name('search');
         Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
         Route::get('audit-log/export', [AuditLogController::class, 'export'])->name('audit-log.export');
 

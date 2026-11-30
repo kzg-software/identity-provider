@@ -80,6 +80,14 @@
                 </div>
 
                 <div class="flex items-center gap-2">
+                    <button type="button" @click="$dispatch('open-admin-search')"
+                            class="flex h-9 items-center gap-2 rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-500 hover:border-gray-300 hover:text-gray-700"
+                            aria-label="Suchen" title="Suchen (Strg+K)">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+                        <span class="hidden sm:inline">Suchen</span>
+                        <kbd class="hidden rounded border border-gray-200 px-1.5 text-xs text-gray-400 md:inline">Strg K</kbd>
+                    </button>
+
                     <x-notification-bell />
 
                     <div class="relative" x-data="{ open: false }" @click.outside="open = false">
@@ -145,5 +153,7 @@
 
         <x-app-footer />
     </div>
+
+    <x-admin-search />
 </div>
 @endsection
