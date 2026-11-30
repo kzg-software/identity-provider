@@ -56,16 +56,33 @@ braucht. Kein Node, kein Build-Schritt, keine externen CDNs.
 
 Alle Bilder stammen aus der [Demo](#demo-ausprobieren) mit erfundenen Daten.
 
-| | |
-|---|---|
-| ![Anmeldung](docs/screenshots/login.png) | ![Übersicht in der Administration](docs/screenshots/admin-dashboard.png) |
-| Anmeldeseite | Übersicht für Administratoren |
-| ![Anwendungen](docs/screenshots/applications.png) | ![Benutzer](docs/screenshots/users.png) |
-| Anwendungen mit OIDC und SAML | Benutzer aus AD und lokale Konten |
-| ![Verzeichnisse](docs/screenshots/directories.png) | ![Audit-Log](docs/screenshots/audit-log.png) |
-| Verzeichnisse mit Status der Synchronisierung | Audit-Log |
-| ![Systemeinstellungen](docs/screenshots/settings.png) | |
-| Einstellungen mit Abschnitten für Aussehen, Sicherheit und E-Mail | |
+**Anmeldeseite**
+
+![Anmeldung](docs/screenshots/login.png)
+
+**Übersicht für Administratoren**
+
+![Übersicht in der Administration](docs/screenshots/admin-dashboard.png)
+
+**Anwendungen mit OIDC und SAML**
+
+![Anwendungen](docs/screenshots/applications.png)
+
+**Benutzer aus AD und lokale Konten**
+
+![Benutzer](docs/screenshots/users.png)
+
+**Verzeichnisse mit Status der Synchronisierung**
+
+![Verzeichnisse](docs/screenshots/directories.png)
+
+**Audit-Log**
+
+![Audit-Log](docs/screenshots/audit-log.png)
+
+**Einstellungen mit Abschnitten für Aussehen, Sicherheit und E-Mail**
+
+![Einstellungen](docs/screenshots/settings.png)
 
 ## Installation
 
