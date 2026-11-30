@@ -97,6 +97,7 @@
         html.dark .bg-gray-900 { background-color: #0d0f13; }
         html.dark .hover\:bg-gray-50:hover { background-color: #242934; }
         html.dark .hover\:bg-gray-100:hover { background-color: #2f3540; }
+        html.dark .hover\:bg-gray-200:hover { background-color: #2f3540; }
 
         html.dark .text-gray-900 { color: #e7e9ee; }
         html.dark .text-gray-800 { color: #dee1e8; }

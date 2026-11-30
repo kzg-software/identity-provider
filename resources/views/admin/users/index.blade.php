@@ -76,7 +76,7 @@
                @class([
                    'rounded-md px-3 py-1.5 font-medium transition',
                    'bg-gray-900 text-white' => $on,
-                   'text-gray-600 hover:bg-gray-200/70' => ! $on,
+                   'text-gray-600 hover:bg-gray-200 hover:text-gray-900' => ! $on,
                ])>
                 {{ $label }} <span @class(['ml-0.5 text-xs', 'text-gray-300' => $on, 'text-gray-400' => ! $on])>{{ $count }}</span>
             </a>
@@ -104,6 +104,14 @@
                 <option value="{{ $source }}" @selected(($filters['source'] ?? '') === $source)>{{ $sourceLabels[$source] ?? $source }}</option>
             @endforeach
         </x-select>
+        @if ($directories->count() > 0)
+            <x-select name="directory" class="!w-auto" @change="$refs.filterForm.submit()" aria-label="Verzeichnis">
+                <option value="">Alle Verzeichnisse</option>
+                @foreach ($directories as $directory)
+                    <option value="{{ $directory->id }}" @selected((string) ($filters['directory'] ?? '') === (string) $directory->id)>{{ $directory->name }}</option>
+                @endforeach
+            </x-select>
+        @endif
         <x-select name="role" class="!w-auto" @change="$refs.filterForm.submit()" aria-label="Rolle">
             <option value="">Alle Rollen</option>
             <option value="admin" @selected(($filters['role'] ?? '') === 'admin')>Nur Administratoren</option>

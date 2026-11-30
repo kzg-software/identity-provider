@@ -10,9 +10,11 @@ use App\Support\AccentPalette;
 use App\Support\CustomCss;
 use App\Support\Locales;
 use App\Support\LoginBackgrounds;
+use App\Support\MailErrorHints;
 use App\Support\MailSettings;
 use App\Support\Secret;
 use App\Support\SvgSanitizer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -43,7 +45,7 @@ class SettingController extends Controller
         'passkey_passwordless_local_enabled', 'passkey_passwordless_ad_enabled',
         'trusted_device_enabled', 'trusted_device_days', 'new_device_email_enabled',
         'mail_enabled', 'mail_host', 'mail_port', 'mail_encryption',
-        'mail_username', 'mail_from_address', 'mail_from_name',
+        'mail_username', 'mail_from_address', 'mail_from_name', 'mail_verify_peer',
     ];
 
     public function edit(): View
@@ -105,6 +107,7 @@ class SettingController extends Controller
             'mail_password' => 'nullable|string|max:255',
             'mail_from_address' => 'nullable|email|max:255',
             'mail_from_name' => 'nullable|string|max:255',
+            'mail_verify_peer' => 'nullable|in:0,1',
         ], [
             'accent_color.regex' => 'Die Akzentfarbe muss ein Hex-Farbwert sein, z. B. #2563EB.',
             'logo_height_header.*' => 'Die Banner-Höhe im Kopfbereich muss eine Zahl zwischen 16 und 96 sein.',
@@ -133,6 +136,8 @@ class SettingController extends Controller
             $data[$flag] = $request->boolean($flag) ? '1' : '0';
         }
         $data['mail_enabled'] = $request->boolean('mail_enabled') ? '1' : '0';
+        // Ohne Angabe bleibt die Prüfung des Serverzertifikats an.
+        $data['mail_verify_peer'] = ($data['mail_verify_peer'] ?? '1') === '0' ? '0' : '1';
         $data['mail_encryption'] = $data['mail_encryption'] ?? 'starttls';
         $data['mail_port'] = (string) (((int) ($data['mail_port'] ?? 0)) ?: ($data['mail_encryption'] === 'ssl' ? 465 : 587));
 
@@ -166,14 +171,41 @@ class SettingController extends Controller
         return back()->with('status', 'Einstellungen wurden gespeichert.');
     }
 
-    public function sendTestMail(Request $request): RedirectResponse
+    /**
+     * Schickt eine Testnachricht. Kommen die SMTP-Felder des Formulars mit,
+     * werden genau diese Werte probiert, ohne dass vorher gespeichert sein
+     * muss. Mit "Accept: application/json" kommt das Ergebnis als JSON zurück.
+     */
+    public function sendTestMail(Request $request): RedirectResponse|JsonResponse
     {
-        $data = $request->validate(['test_email' => 'required|email'], [
+        $data = $request->validate([
+            'test_email' => 'required|email',
+            'mail_host' => 'nullable|string|max:255',
+            'mail_port' => 'nullable|integer|min:1|max:65535',
+            'mail_encryption' => 'nullable|in:starttls,ssl,none',
+            'mail_username' => 'nullable|string|max:255',
+            'mail_password' => 'nullable|string|max:255',
+            'mail_from_address' => 'nullable|email|max:255',
+            'mail_from_name' => 'nullable|string|max:255',
+            'mail_verify_peer' => 'nullable|in:0,1',
+        ], [
             'test_email.required' => 'Bitte eine Empfängeradresse für die Testnachricht angeben.',
+            'test_email.email' => 'Die Empfängeradresse ist keine gültige E-Mail-Adresse.',
         ]);
 
-        if (! MailSettings::configured()) {
-            return back()->with('error', 'Bitte zuerst den SMTP-Zugang eintragen, „E-Mail-Versand aktiv" setzen und speichern.');
+        $draft = $request->filled('mail_host');
+        $json = $request->expectsJson();
+
+        $fail = function (string $message, ?string $hint = null) use ($json) {
+            return $json
+                ? response()->json(['ok' => false, 'message' => $message, 'hint' => $hint])
+                : back()->with('error', $message.($hint ? ' '.$hint : ''));
+        };
+
+        if ($draft) {
+            MailSettings::applyDraft($data);
+        } elseif (! MailSettings::configured()) {
+            return $fail('Bitte zuerst den SMTP-Zugang eintragen, „E-Mail-Versand aktiv“ setzen und speichern.');
         }
 
         try {
@@ -189,12 +221,16 @@ class SettingController extends Controller
                 ],
             ));
         } catch (\Throwable $e) {
-            return back()->with('error', 'Versand fehlgeschlagen: '.$e->getMessage());
+            return $fail('Versand fehlgeschlagen: '.$e->getMessage(), MailErrorHints::explain($e->getMessage()));
         }
 
         AuditLog::record('admin.mail_test_sent', $request->user(), ['to' => $data['test_email']]);
 
-        return back()->with('status', 'Testnachricht an '.$data['test_email'].' gesendet.');
+        $message = 'Testnachricht an '.$data['test_email'].' gesendet.';
+
+        return $json
+            ? response()->json(['ok' => true, 'message' => $message])
+            : back()->with('status', $message);
     }
 
     public function uploadLogo(Request $request): RedirectResponse

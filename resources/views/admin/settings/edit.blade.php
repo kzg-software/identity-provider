@@ -526,49 +526,156 @@
                 </div>
 
                 {{-- ===== E-Mail ===== --}}
-                <div x-show="tab === 'email'">
-                    <x-card title="E-Mail-Versand (SMTP)"
-                            description="Für Systemnachrichten wie Benachrichtigungen. Ohne Konfiguration versendet das System keine E-Mails.">
-                        <div class="space-y-4"
-                             x-data="{ on: {{ old('mail_enabled', $settings['mail_enabled'] ?? '0') === '1' ? 'true' : 'false' }} }">
+                <div x-show="tab === 'email'" class="space-y-6">
+                    <x-card title="E-Mail-Versand" description="Damit verschickt das System „Passwort vergessen“, Warnungen bei neuen Geräten und andere Benachrichtigungen.">
+                        <div class="space-y-6"
+                             x-data="{
+                                on: {{ old('mail_enabled', $settings['mail_enabled'] ?? '0') === '1' ? 'true' : 'false' }},
+                                host: @js(old('mail_host', $settings['mail_host'])),
+                                port: @js((string) old('mail_port', $settings['mail_port'] ?: '587')),
+                                enc: @js(old('mail_encryption', $settings['mail_encryption'] ?: 'starttls')),
+                                verify: {{ old('mail_verify_peer', $settings['mail_verify_peer'] ?? '1') === '0' ? 'false' : 'true' }},
+                                testing: false,
+                                result: null,
+                                presets: {
+                                    m365: { host: 'smtp.office365.com', port: '587', enc: 'starttls' },
+                                    gmail: { host: 'smtp.gmail.com', port: '587', enc: 'starttls' },
+                                    relay: { host: '', port: '25', enc: 'none' },
+                                },
+                                preset(key) { const p = this.presets[key]; this.host = p.host; this.port = p.port; this.enc = p.enc; },
+                                encChanged() {
+                                    if (this.enc === 'ssl' && this.port === '587') this.port = '465';
+                                    if (this.enc === 'starttls' && this.port === '465') this.port = '587';
+                                },
+                                async test() {
+                                    this.testing = true;
+                                    this.result = null;
+                                    try {
+                                        const body = new FormData(this.$el.closest('form'));
+                                        body.delete('_method');
+                                        const r = await fetch(@js(route('admin.settings.test-mail')), { method: 'POST', body, headers: { 'Accept': 'application/json' } });
+                                        if (r.status === 422) {
+                                            const j = await r.json();
+                                            this.result = { ok: false, message: Object.values(j.errors || {}).flat().join(' ') || 'Bitte die Angaben prüfen.' };
+                                        } else if (r.ok) {
+                                            this.result = await r.json();
+                                        } else {
+                                            this.result = { ok: false, message: 'Die Prüfung konnte nicht ausgeführt werden (Fehler ' + r.status + ').' };
+                                        }
+                                    } catch (e) {
+                                        this.result = { ok: false, message: 'Die Prüfung ist nicht erreichbar. Bitte Seite neu laden.' };
+                                    } finally {
+                                        this.testing = false;
+                                    }
+                                },
+                             }">
                             <label class="flex cursor-pointer items-start gap-3">
                                 <input type="hidden" name="mail_enabled" value="0">
                                 <x-checkbox name="mail_enabled" value="1" class="mt-0.5" x-model="on" />
-                                <span class="text-sm font-medium text-gray-900">E-Mail-Versand aktiv</span>
+                                <span>
+                                    <span class="text-sm font-medium text-gray-900">E-Mail-Versand einschalten</span>
+                                    <span class="block text-xs text-gray-500">Ohne diesen Schalter verschickt das System keine E-Mails.</span>
+                                </span>
                             </label>
 
-                            <div class="divide-y divide-gray-100" x-show="on" x-cloak>
-                                <x-setting-row label="SMTP-Server" hint="Hostname des Postausgangsservers, z. B. <code>smtp.firma.de</code>.">
-                                    <x-input type="text" name="mail_host" value="{{ old('mail_host', $settings['mail_host']) }}" placeholder="smtp.firma.de" />
-                                </x-setting-row>
-                                <x-setting-row label="Port">
-                                    <x-input type="number" name="mail_port" min="1" max="65535"
-                                             value="{{ old('mail_port', $settings['mail_port'] ?: '587') }}" class="!w-28" />
-                                </x-setting-row>
-                                <x-setting-row label="Verschlüsselung">
-                                    @php($enc = old('mail_encryption', $settings['mail_encryption'] ?: 'starttls'))
-                                    <x-select name="mail_encryption" class="!w-48">
-                                        <option value="starttls" @selected($enc === 'starttls')>STARTTLS (Port 587)</option>
-                                        <option value="ssl" @selected($enc === 'ssl')>SSL/TLS (Port 465)</option>
-                                        <option value="none" @selected($enc === 'none')>Keine</option>
-                                    </x-select>
-                                </x-setting-row>
-                                <x-setting-row label="Benutzername" hint="Meist die vollständige Absenderadresse. Leer lassen, wenn der Server keine Anmeldung verlangt.">
-                                    <x-input type="text" name="mail_username" autocomplete="off"
-                                             value="{{ old('mail_username', $settings['mail_username']) }}" />
-                                </x-setting-row>
-                                <x-setting-row label="Passwort">
-                                    <x-input type="password" name="mail_password" autocomplete="new-password"
-                                             placeholder="{{ $hasMailPassword ? '•••••••• (unverändert lassen)' : '' }}" />
-                                </x-setting-row>
-                                <x-setting-row label="Absenderadresse" hint="Erscheint als Absender in versendeten E-Mails.">
-                                    <x-input type="email" name="mail_from_address"
-                                             value="{{ old('mail_from_address', $settings['mail_from_address']) }}" placeholder="no-reply@firma.de" />
-                                </x-setting-row>
-                                <x-setting-row label="Absendername">
-                                    <x-input type="text" name="mail_from_name"
-                                             value="{{ old('mail_from_name', $settings['mail_from_name']) }}" placeholder="{{ $settings['system_name'] }}" />
-                                </x-setting-row>
+                            <div x-show="on" x-cloak class="space-y-6">
+                                {{-- Server --}}
+                                <section class="space-y-4 border-t border-gray-100 pt-6">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <h4 class="text-sm font-semibold text-gray-900">Server</h4>
+                                        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                            <span class="text-gray-500">Voreinstellung:</span>
+                                            <button type="button" @click="preset('m365')" class="rounded-full border border-gray-200 px-2.5 py-0.5 font-medium text-gray-600 hover:border-gray-300">Microsoft 365</button>
+                                            <button type="button" @click="preset('gmail')" class="rounded-full border border-gray-200 px-2.5 py-0.5 font-medium text-gray-600 hover:border-gray-300">Gmail</button>
+                                            <button type="button" @click="preset('relay')" class="rounded-full border border-gray-200 px-2.5 py-0.5 font-medium text-gray-600 hover:border-gray-300">Interner Relay</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid gap-4 sm:grid-cols-6">
+                                        <div class="sm:col-span-3">
+                                            <x-input-label>Server <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                                            <x-input type="text" name="mail_host" x-model="host" placeholder="smtp.firma.de" />
+                                            <p class="mt-1 text-xs text-gray-500">Name oder IP-Adresse des Postausgangsservers.</p>
+                                        </div>
+                                        <div class="sm:col-span-1">
+                                            <x-input-label>Port</x-input-label>
+                                            <x-input type="number" name="mail_port" min="1" max="65535" x-model="port" />
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <x-input-label>Verschlüsselung</x-input-label>
+                                            <x-select name="mail_encryption" x-model="enc" @change="encChanged()">
+                                                <option value="starttls">STARTTLS (Port 587)</option>
+                                                <option value="ssl">SSL/TLS (Port 465)</option>
+                                                <option value="none">Keine (Port 25)</option>
+                                            </x-select>
+                                        </div>
+                                    </div>
+
+                                    <label class="flex items-start gap-3" x-show="enc !== 'none'">
+                                        <input type="hidden" name="mail_verify_peer" :value="verify ? '1' : '0'">
+                                        <input type="checkbox" x-model="verify" class="mt-0.5 h-4 w-4 cursor-pointer rounded border-gray-300 text-laravel-600 shadow-sm focus:ring-2 focus:ring-laravel-500 focus:ring-offset-0">
+                                        <span>
+                                            <span class="text-sm font-medium text-gray-900">Zertifikat des Servers prüfen</span>
+                                            <span class="block text-xs text-gray-500">Empfohlen. Nur bei einem internen Server mit selbst ausgestelltem Zertifikat ausschalten.</span>
+                                            <span class="mt-1 block text-xs font-medium text-amber-700" x-show="! verify" x-cloak>Ausgeschaltet: Die Verbindung ist zwar verschlüsselt, aber nicht gegen Abhören durch Dritte im Netz abgesichert.</span>
+                                        </span>
+                                    </label>
+                                </section>
+
+                                {{-- Anmeldung --}}
+                                <section class="space-y-4 border-t border-gray-100 pt-6">
+                                    <div>
+                                        <h4 class="text-sm font-semibold text-gray-900">Anmeldung am Server <span class="ml-1 text-xs font-normal text-gray-400">oft nötig, bei internen Servern meist nicht</span></h4>
+                                    </div>
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <div>
+                                            <x-input-label>Benutzername</x-input-label>
+                                            <x-input type="text" name="mail_username" autocomplete="off" value="{{ old('mail_username', $settings['mail_username']) }}" placeholder="meist die Absenderadresse" />
+                                        </div>
+                                        <div>
+                                            <x-input-label>Passwort <span class="ml-1 text-xs font-normal text-gray-400">{{ $hasMailPassword ? 'leer = unverändert' : '' }}</span></x-input-label>
+                                            <x-input type="password" name="mail_password" autocomplete="new-password" placeholder="{{ $hasMailPassword ? '•••••••• (gespeichert)' : '' }}" />
+                                        </div>
+                                    </div>
+                                </section>
+
+                                {{-- Absender --}}
+                                <section class="space-y-4 border-t border-gray-100 pt-6">
+                                    <h4 class="text-sm font-semibold text-gray-900">Absender</h4>
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <div>
+                                            <x-input-label>Absenderadresse <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                                            <x-input type="email" name="mail_from_address" value="{{ old('mail_from_address', $settings['mail_from_address']) }}" placeholder="no-reply@firma.de" />
+                                            <p class="mt-1 text-xs text-gray-500">Muss vom Server als Absender erlaubt sein.</p>
+                                        </div>
+                                        <div>
+                                            <x-input-label>Absendername</x-input-label>
+                                            <x-input type="text" name="mail_from_name" value="{{ old('mail_from_name', $settings['mail_from_name']) }}" placeholder="{{ $settings['system_name'] }}" />
+                                        </div>
+                                    </div>
+                                </section>
+
+                                {{-- Ausprobieren --}}
+                                <section class="border-t border-gray-100 pt-6">
+                                    <h4 class="text-sm font-semibold text-gray-900">Ausprobieren</h4>
+                                    <p class="mt-1 text-xs text-gray-500">Schickt eine Testnachricht mit den Angaben von oben. Du musst vorher nicht speichern.</p>
+                                    <div class="mt-3 flex flex-wrap items-end gap-3">
+                                        <div class="min-w-[16rem] flex-1">
+                                            <x-input-label>Empfänger</x-input-label>
+                                            <x-input type="email" name="test_email" value="{{ old('test_email', auth()->user()->email) }}" placeholder="du@firma.de" />
+                                        </div>
+                                        <x-button type="button" variant="secondary" @click="test()" x-bind:disabled="testing || host.trim() === ''">
+                                            <x-icon name="mail" class="h-4 w-4" />
+                                            <span x-show="! testing">Testnachricht senden</span>
+                                            <span x-show="testing" x-cloak>Sende …</span>
+                                        </x-button>
+                                    </div>
+                                    <div x-show="result" x-cloak class="mt-3 rounded-md border px-3 py-2 text-sm" role="status"
+                                         :class="result && result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'">
+                                        <p><span class="font-medium" x-text="result && result.ok ? 'Das hat geklappt. ' : 'Das hat nicht geklappt. '"></span><span x-text="result ? result.message : ''"></span></p>
+                                        <p class="mt-1 font-medium" x-show="result && result.hint" x-text="result ? result.hint : ''"></p>
+                                    </div>
+                                </section>
                             </div>
                         </div>
                     </x-card>
@@ -680,26 +787,6 @@
                     </div>
                 </div>
             </form>
-
-            {{-- ===== E-Mail: Testnachricht (eigenes Formular) ===== --}}
-            <div x-show="tab === 'email'">
-                <x-card title="Testnachricht" description="Prüft die oben gespeicherten Zugangsdaten. Vorher speichern.">
-                    <form method="POST" action="{{ route('admin.settings.test-mail') }}" class="flex flex-wrap items-end gap-3">
-                        @csrf
-                        <div class="min-w-[16rem] flex-1">
-                            <x-input-label value="Empfänger" />
-                            <x-input type="email" name="test_email" required
-                                     value="{{ old('test_email', auth()->user()->email) }}" placeholder="du@firma.de" />
-                        </div>
-                        <x-button type="submit" variant="secondary" :disabled="! $mailConfigured">
-                            <x-icon name="mail" class="h-4 w-4" />Testnachricht senden
-                        </x-button>
-                    </form>
-                    @unless ($mailConfigured)
-                        <p class="mt-2 text-xs text-amber-600">SMTP ist noch nicht aktiv gespeichert.</p>
-                    @endunless
-                </x-card>
-            </div>
 
             {{-- ===== Bilder (eigene Formulare, außerhalb des Einstellungsformulars) ===== --}}
             <div x-show="tab === 'appearance'" id="bilder" class="space-y-6">

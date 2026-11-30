@@ -207,6 +207,8 @@ Route::middleware('auth')->group(function () {
         Route::get('directories', [DirectoryController::class, 'index'])->name('directories.index');
         Route::get('directories/create', [DirectoryController::class, 'create'])->name('directories.create');
         Route::post('directories', [DirectoryController::class, 'store'])->name('directories.store');
+        Route::post('directories/test-draft', [DirectoryController::class, 'testDraft'])
+            ->middleware('throttle:20,1')->name('directories.test-draft');
         Route::get('directories/{directory}', [DirectoryController::class, 'show'])->name('directories.show');
         Route::get('directories/{directory}/edit', [DirectoryController::class, 'edit'])->name('directories.edit');
         Route::put('directories/{directory}', [DirectoryController::class, 'update'])->name('directories.update');

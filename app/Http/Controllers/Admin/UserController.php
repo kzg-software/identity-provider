@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Directory;
 use App\Models\User;
 use App\Models\WebauthnCredential;
 use App\Services\SessionTracker;
@@ -42,7 +43,8 @@ class UserController extends Controller
             'users' => $users,
             'sort' => $sort,
             'dir' => $dir,
-            'filters' => $request->only(['q', 'status', 'source', 'role', 'mfa']),
+            'filters' => $request->only(['q', 'status', 'source', 'role', 'mfa', 'directory']),
+            'directories' => Directory::orderBy('name')->get(['id', 'name']),
             'sources' => User::query()->select('auth_source')->distinct()->orderBy('auth_source')->pluck('auth_source'),
             'counts' => [
                 'all' => User::count(),
@@ -70,6 +72,7 @@ class UserController extends Controller
             ->when($request->query('status') === 'active', fn ($q) => $q->where('is_active', true))
             ->when($request->query('status') === 'locked', fn ($q) => $q->where('is_active', false))
             ->when(filled($request->query('source')), fn ($q) => $q->where('auth_source', (string) $request->query('source')))
+            ->when(filled($request->query('directory')), fn ($q) => $q->where('directory_id', (int) $request->query('directory')))
             ->when($request->query('role') === 'admin', fn ($q) => $q->where('is_admin', true))
             ->when($request->query('mfa') === 'with', fn ($q) => $q->where(fn ($w) => $w
                 ->whereHas('twoFactor', fn ($t) => $t->whereNotNull('totp_secret')->whereNotNull('totp_confirmed_at'))

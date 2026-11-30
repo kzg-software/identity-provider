@@ -1,282 +1,278 @@
-@php($d = $directory ?? null)
+@php
+    $d = $directory ?? null;
+    $editing = $d !== null;
 
-<div class="space-y-8">
-    {{-- 1. Grunddaten --}}
-    <section class="space-y-4">
-        <div>
-            <h4 class="text-sm font-semibold text-gray-900">Grunddaten</h4>
-            <p class="text-xs text-gray-500">Name und Reihenfolge. Der Name hat keine technische Bedeutung.</p>
-        </div>
+    // Abschnitte im Bereich "Weitere Einstellungen" sind offen, wenn dort schon etwas steht oder ein Fehler vorliegt.
+    $has = fn (array $names) => collect($names)->contains(fn ($n) => filled(old($n, $d?->{$n})) || $errors->has($n));
+    $openScope = $has(['user_dn', 'group_dn']);
+    $openAccess = $has(['login_group_filter']) || ($d && $d->stalePolicy() !== 'keep');
+    $openWindows = $has(['realm', 'netbios_domain', 'upn_suffix', 'kerberos_realm']);
+    $openSync = $has(['domain_controller']) || ($d && $d->delta_sync_enabled) || ($d && (int) $d->priority !== 0);
+@endphp
 
-        <div>
-            <div class="mb-1 flex items-center gap-1.5">
-                <span class="text-sm font-medium text-gray-700">Name</span>
-                <x-field-info required="required" example="Primäres Active Directory">
-                    Anzeigename dieses Verzeichnisses in der Verwaltung. Frei wählbar, ohne technische Bedeutung.
-                </x-field-info>
-            </div>
-            <x-input type="text" name="name" value="{{ old('name', $d?->name) }}" required />
-        </div>
+<div class="space-y-6"
+     x-data="{
+        type: @js(old('type', $d?->type ?? 'active_directory')),
+        domain: @js(old('domain', $d?->domain)),
+        port: @js((string) old('ldap_port', $d?->ldap_port ?? 389)),
+        ldaps: @js((bool) old('use_ldaps', $d?->use_ldaps ?? false)),
+        baseDn: @js(old('base_dn', $d?->base_dn)),
+        realm: @js(old('realm', $d?->realm)),
+        netbios: @js(old('netbios_domain', $d?->netbios_domain)),
+        kerberos: @js(old('kerberos_realm', $d?->kerberos_realm)),
+        derived: { baseDn: '', realm: '', netbios: '', kerberos: '' },
+        testing: false,
+        result: null,
 
-        <div class="grid grid-cols-3 items-end gap-4">
+        // Aus dem Domainnamen die Angaben vorschlagen, die man sonst abtippen müsste.
+        // Felder, die jemand selbst ausgefüllt hat, bleiben unangetastet.
+        suggest() {
+            const d = (this.domain || '').trim().toLowerCase();
+            if (! d.includes('.')) return;
+            const parts = d.split('.').filter(Boolean);
+            const next = {
+                baseDn: parts.map(p => 'DC=' + p).join(','),
+                realm: d.toUpperCase(),
+                netbios: parts[0].toUpperCase(),
+                kerberos: d.toUpperCase(),
+            };
+            for (const k of Object.keys(next)) {
+                if (! this[k] || this[k] === this.derived[k]) this[k] = next[k];
+            }
+            this.derived = next;
+        },
+        toggleLdaps() {
+            if (this.ldaps && this.port === '389') this.port = '636';
+            if (! this.ldaps && this.port === '636') this.port = '389';
+        },
+        async check() {
+            this.testing = true;
+            this.result = null;
+            try {
+                const body = new FormData(this.$el.closest('form'));
+                @if ($editing) body.set('directory_id', @js($d->id)); @endif
+                const r = await fetch(@js(route('admin.directories.test-draft')), { method: 'POST', body, headers: { 'Accept': 'application/json' } });
+                this.result = r.ok ? await r.json() : { ok: false, message: 'Die Prüfung konnte nicht ausgeführt werden (Fehler ' + r.status + '). Bitte die Angaben kontrollieren.' };
+            } catch (e) {
+                this.result = { ok: false, message: 'Die Prüfung ist nicht erreichbar. Bitte Seite neu laden.' };
+            } finally {
+                this.testing = false;
+            }
+        },
+     }">
+
+    {{-- 1. Grundlagen --}}
+    <x-card title="1. Grundlagen" description="Wie das Verzeichnis heißt und welche Art es ist.">
+        <div class="space-y-5">
             <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Typ</span>
-                    <x-field-info required="required">
-                        Active Directory für Windows-Domänen, LDAP für generische Verzeichnisse wie OpenLDAP.
-                    </x-field-info>
-                </div>
-                <x-select name="type">
-                    <option value="active_directory" @selected(old('type', $d?->type) === 'active_directory')>Active Directory</option>
-                    <option value="ldap" @selected(old('type', $d?->type) === 'ldap')>LDAP</option>
-                </x-select>
+                <x-input-label>Name <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                <x-input type="text" name="name" value="{{ old('name', $d?->name) }}" required placeholder="z. B. Firmen-AD" />
+                <p class="mt-1 text-xs text-gray-500">Nur für dich zur Unterscheidung in der Verwaltung, ohne technische Bedeutung.</p>
             </div>
+
             <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Priorität</span>
-                    <x-field-info example="0">
-                        Reihenfolge bei mehreren Verzeichnissen. Die niedrigere Zahl wird zuerst durchsucht.
-                    </x-field-info>
+                <x-input-label>Art des Verzeichnisses <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <label class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition"
+                           :class="type === 'active_directory' ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:border-gray-300'">
+                        <input type="radio" name="type" value="active_directory" x-model="type" class="mt-0.5">
+                        <span><span class="block font-medium text-gray-900">Active Directory</span><span class="block text-xs text-gray-500">Windows-Domäne. Der übliche Fall.</span></span>
+                    </label>
+                    <label class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition"
+                           :class="type === 'ldap' ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:border-gray-300'">
+                        <input type="radio" name="type" value="ldap" x-model="type" class="mt-0.5">
+                        <span><span class="block font-medium text-gray-900">LDAP</span><span class="block text-xs text-gray-500">Anderes Verzeichnis, zum Beispiel OpenLDAP.</span></span>
+                    </label>
                 </div>
-                <x-input type="number" name="priority" value="{{ old('priority', $d?->priority ?? 0) }}" />
+                @error('type')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </div>
-            <label class="flex items-center gap-2 pb-2 text-sm text-gray-700">
-                <x-checkbox name="is_active" value="1" :checked="old('is_active', $d?->is_active)" />
-                Aktiviert
-            </label>
-        </div>
-    </section>
 
-    {{-- 2. Domäne --}}
-    <section class="space-y-4 border-t border-gray-100 pt-6">
-        <div>
-            <h4 class="text-sm font-semibold text-gray-900">Domäne</h4>
-            <p class="text-xs text-gray-500">Ordnet angemeldete Benutzer diesem Verzeichnis zu. Realm und NetBIOS brauchst du nur für Windows-SSO.</p>
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
             <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Domain</span>
-                    <x-field-info example="firma.local">
-                        DNS-Name der Domain. Ordnet angemeldete Benutzer diesem Verzeichnis zu.
-                    </x-field-info>
-                </div>
-                <x-input type="text" name="domain" value="{{ old('domain', $d?->domain) }}" placeholder="firma.local" />
+                <x-input-label>Domain <span class="ml-1 text-xs font-normal text-gray-400">empfohlen</span></x-input-label>
+                <x-input type="text" name="domain" x-model="domain" @input="suggest()" placeholder="firma.local" />
+                <p class="mt-1 text-xs text-gray-500">
+                    Der DNS-Name deiner Domain. Das System ordnet Anmeldungen damit diesem Verzeichnis zu.
+                    Du musst unten nicht alles abtippen: <strong class="font-medium text-gray-700">Aus der Domain schlagen wir Base DN, Realm und NetBIOS-Namen vor.</strong>
+                </p>
             </div>
+        </div>
+    </x-card>
+
+    {{-- 2. Verbindung --}}
+    <x-card title="2. Verbindung" description="Wohin sich das System verbindet und womit es sich anmeldet. Diese Angaben sind nötig.">
+        <div class="space-y-5">
+            <div class="grid gap-4 sm:grid-cols-6">
+                <div class="sm:col-span-3">
+                    <x-input-label>Server <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                    <x-input type="text" name="ldap_server" value="{{ old('ldap_server', $d?->ldap_server) }}" placeholder="dc01.firma.local" />
+                    <p class="mt-1 text-xs text-gray-500">Name oder IP-Adresse des Domain Controllers. Mehrere durch Komma trennen.</p>
+                </div>
+                <div class="sm:col-span-2">
+                    <x-input-label>Port</x-input-label>
+                    <x-input type="number" name="ldap_port" x-model="port" />
+                    <p class="mt-1 text-xs text-gray-500">389 normal, 636 mit LDAPS.</p>
+                </div>
+                <label class="flex items-center gap-2 text-sm text-gray-700 sm:col-span-1 sm:pt-6">
+                    <x-checkbox name="use_ldaps" value="1" x-model="ldaps" @change="toggleLdaps()" />
+                    <span>LDAPS <span class="block text-xs text-gray-500">verschlüsselt</span></span>
+                </label>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <x-input-label>Dienstkonto <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                    <x-input type="text" name="bind_user" value="{{ old('bind_user', $d?->bind_user) }}" placeholder="svc-ldap@firma.local" autocomplete="off" />
+                    <p class="mt-1 text-xs text-gray-500">Das Konto, mit dem das System im Verzeichnis nachschlägt. Leserechte genügen.</p>
+                </div>
+                <div>
+                    <x-input-label>Passwort des Dienstkontos <span class="ml-1 text-xs font-normal text-gray-400">{{ $editing ? 'leer = unverändert' : 'Pflicht' }}</span></x-input-label>
+                    <x-input type="password" name="bind_password" autocomplete="new-password" placeholder="{{ $editing ? '••••••• (gespeichert)' : '' }}" />
+                    <p class="mt-1 text-xs text-gray-500">Wird verschlüsselt gespeichert.</p>
+                </div>
+            </div>
+
             <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Realm</span>
-                    <x-field-info example="FIRMA.LOCAL">
-                        Kerberos-Realm, üblicherweise die Domain in Großbuchstaben. Nur für Windows-SSO relevant.
-                    </x-field-info>
+                <x-input-label>Base DN <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                <x-input type="text" name="base_dn" x-model="baseDn" placeholder="DC=firma,DC=local" class="font-mono text-xs" />
+                <p class="mt-1 text-xs text-gray-500">Wo im Verzeichnisbaum gesucht wird. Meist die Domain in dieser Schreibweise, sie wird oben aus der Domain vorgeschlagen.</p>
+            </div>
+
+            {{-- Verbindung prüfen, bevor man speichert --}}
+            <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
+                <div class="flex flex-wrap items-center gap-3">
+                    <x-button type="button" variant="secondary" size="sm" @click="check()" x-bind:disabled="testing">
+                        <span x-show="! testing">Verbindung prüfen</span>
+                        <span x-show="testing" x-cloak>Prüfe …</span>
+                    </x-button>
+                    <p class="text-xs text-gray-500">Probiert die Angaben oben aus, ohne etwas zu speichern.</p>
                 </div>
-                <x-input type="text" name="realm" value="{{ old('realm', $d?->realm) }}" placeholder="FIRMA.LOCAL" />
-            </div>
-            <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Domain Controller</span>
-                    <x-field-info example="dc01.firma.local">
-                        Hostname eines Domänencontrollers. Kann leer bleiben, wenn ein LDAP-Server gesetzt ist.
-                    </x-field-info>
+                <div x-show="result" x-cloak class="mt-3 rounded-md border px-3 py-2 text-sm"
+                     :class="result && result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'" role="status">
+                    <span class="font-medium" x-text="result && result.ok ? 'Das hat geklappt. ' : 'Das hat nicht geklappt. '"></span>
+                    <span x-text="result ? result.message : ''"></span>
                 </div>
-                <x-input type="text" name="domain_controller" value="{{ old('domain_controller', $d?->domain_controller) }}" placeholder="dc01.firma.local" />
             </div>
-            <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">NetBIOS-Domain</span>
-                    <x-field-info example="FIRMA">
-                        Kurzer Domänenname, der Teil vor dem Backslash bei <code class="rounded bg-gray-100 px-1">FIRMA\benutzer</code>.
-                    </x-field-info>
+        </div>
+    </x-card>
+
+    {{-- 3. Weitere Einstellungen, alles freiwillig --}}
+    <x-card title="3. Weitere Einstellungen" description="Alles hier ist freiwillig. Die Voreinstellungen passen für die meisten.">
+        <div class="-my-2 divide-y divide-gray-200">
+            <details class="group py-4" @if ($openScope) open @endif>
+                <summary class="flex cursor-pointer list-none items-start justify-between gap-4">
+                    <span>
+                        <span class="block text-sm font-medium text-gray-900">Suchbereich eingrenzen</span>
+                        <span class="block text-xs text-gray-500">Nur nötig, wenn nicht das ganze Verzeichnis durchsucht werden soll.</span>
+                    </span>
+                    <svg class="mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" /></svg>
+                </summary>
+                <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <x-input-label>Ordner mit Benutzern</x-input-label>
+                        <x-input type="text" name="user_dn" value="{{ old('user_dn', $d?->user_dn) }}" placeholder="OU=Benutzer,DC=firma,DC=local" class="font-mono text-xs" />
+                        <p class="mt-1 text-xs text-gray-500">Leer: gesamte Base DN.</p>
+                    </div>
+                    <div>
+                        <x-input-label>Ordner mit Gruppen</x-input-label>
+                        <x-input type="text" name="group_dn" value="{{ old('group_dn', $d?->group_dn) }}" placeholder="OU=Gruppen,DC=firma,DC=local" class="font-mono text-xs" />
+                        <p class="mt-1 text-xs text-gray-500">Für Gruppenliste und Rollen-Zuordnung. Leer: gesamte Base DN.</p>
+                    </div>
                 </div>
-                <x-input type="text" name="netbios_domain" value="{{ old('netbios_domain', $d?->netbios_domain) }}" placeholder="FIRMA" />
-            </div>
-        </div>
-    </section>
+            </details>
 
-    {{-- 3. LDAP-Verbindung --}}
-    <section class="space-y-4 border-t border-gray-100 pt-6">
-        <div>
-            <h4 class="text-sm font-semibold text-gray-900">LDAP-Verbindung</h4>
-            <p class="text-xs text-gray-500">Womit sich das System verbindet und wo es nach Benutzern und Gruppen sucht.</p>
-        </div>
-
-        <div class="grid grid-cols-6 items-end gap-4">
-            <div class="col-span-3">
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">LDAP-Server</span>
-                    <x-field-info required="connection" example="dc01.firma.local, dc02.firma.local">
-                        Host für die LDAP-Verbindung, mehrere durch Komma getrennt. IP oder DNS-Name. Ohne LDAP-Server
-                        oder Domain Controller ist keine Verbindung möglich.
-                    </x-field-info>
+            <details class="group py-4" @if ($openAccess) open @endif>
+                <summary class="flex cursor-pointer list-none items-start justify-between gap-4">
+                    <span>
+                        <span class="block text-sm font-medium text-gray-900">Wer darf sich anmelden?</span>
+                        <span class="block text-xs text-gray-500">Standard: alle Benutzer im Suchbereich.</span>
+                    </span>
+                    <svg class="mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" /></svg>
+                </summary>
+                <div class="mt-4 space-y-4">
+                    <div>
+                        <x-input-label>Nur Mitglieder dieser Gruppen</x-input-label>
+                        <x-textarea name="login_group_filter" rows="2" class="font-mono text-xs"
+                                    placeholder="CN=IDP-Login,OU=Gruppen,DC=firma,DC=local">{{ old('login_group_filter', $d?->login_group_filter) }}</x-textarea>
+                        <p class="mt-1 text-xs text-gray-500">Eine Gruppe pro Zeile (voller DN oder nur der Name). Verschachtelte Gruppen zählen mit. Leer: alle.</p>
+                    </div>
+                    <div>
+                        <x-input-label>Konten, die im Verzeichnis nicht mehr auftauchen</x-input-label>
+                        @php $cur = old('stale_user_handling', $d?->stale_user_handling ?? 'keep'); @endphp
+                        <x-select name="stale_user_handling" class="sm:!w-80">
+                            <option value="keep" @selected($cur === 'keep')>Behalten, nichts tun</option>
+                            <option value="disable" @selected($cur === 'disable')>Sperren</option>
+                            <option value="delete" @selected($cur === 'delete')>Löschen</option>
+                        </x-select>
+                        <p class="mt-1 text-xs text-gray-500">Gilt, wenn jemand im Verzeichnis gelöscht oder verschoben wurde. Findet die Suche gar nichts, wird nichts angetastet.</p>
+                    </div>
                 </div>
-                <x-input type="text" name="ldap_server" value="{{ old('ldap_server', $d?->ldap_server) }}" placeholder="dc01.firma.local" />
-            </div>
-            <div class="col-span-2">
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">LDAP-Port</span>
-                    <x-field-info example="389">
-                        TCP-Port des LDAP-Diensts. 389 ohne Verschlüsselung, 636 mit LDAPS.
-                    </x-field-info>
+            </details>
+
+            <details class="group py-4" x-show="type === 'active_directory'" @if ($openWindows) open @endif>
+                <summary class="flex cursor-pointer list-none items-start justify-between gap-4">
+                    <span>
+                        <span class="block text-sm font-medium text-gray-900">Windows-Anmeldung ohne Passwort</span>
+                        <span class="block text-xs text-gray-500">Nur nötig, wenn Mitarbeiter am Firmen-PC automatisch angemeldet werden sollen.</span>
+                    </span>
+                    <svg class="mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" /></svg>
+                </summary>
+                <div class="mt-4 space-y-4">
+                    <p class="text-xs text-gray-500">Die Einrichtung selbst steht unter <a href="{{ route('admin.kerberos.index') }}" class="text-laravel-700 underline">Windows-Anmeldung</a>. Hier stehen nur die Namen, die dafür zur Domain passen müssen.</p>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <x-input-label>Kerberos-Realm</x-input-label>
+                            <x-input type="text" name="kerberos_realm" x-model="kerberos" placeholder="FIRMA.LOCAL" class="font-mono text-xs" />
+                            <p class="mt-1 text-xs text-gray-500">Die Domain in Großbuchstaben. Ordnet Windows-Tickets diesem Verzeichnis zu.</p>
+                        </div>
+                        <div>
+                            <x-input-label>Realm</x-input-label>
+                            <x-input type="text" name="realm" x-model="realm" placeholder="FIRMA.LOCAL" class="font-mono text-xs" />
+                            <p class="mt-1 text-xs text-gray-500">Meist dasselbe wie der Kerberos-Realm.</p>
+                        </div>
+                        <div>
+                            <x-input-label>NetBIOS-Name</x-input-label>
+                            <x-input type="text" name="netbios_domain" x-model="netbios" placeholder="FIRMA" class="font-mono text-xs" />
+                            <p class="mt-1 text-xs text-gray-500">Der Teil vor dem Backslash bei <code class="rounded bg-gray-100 px-1">FIRMA\anna</code>.</p>
+                        </div>
+                        <div>
+                            <x-input-label>UPN-Suffix</x-input-label>
+                            <x-input type="text" name="upn_suffix" value="{{ old('upn_suffix', $d?->upn_suffix) }}" placeholder="firma.de" />
+                            <p class="mt-1 text-xs text-gray-500">Nur, wenn E-Mail-artige Anmeldenamen (<code class="rounded bg-gray-100 px-1">anna@firma.de</code>) von der Domain abweichen.</p>
+                        </div>
+                    </div>
                 </div>
-                <x-input type="number" name="ldap_port" value="{{ old('ldap_port', $d?->ldap_port ?? 389) }}" />
-            </div>
-            <label class="flex items-center gap-2 pb-2 text-sm text-gray-700">
-                <x-checkbox name="use_ldaps" value="1" :checked="old('use_ldaps', $d?->use_ldaps)" />
-                LDAPS
-            </label>
-        </div>
+            </details>
 
-        <div>
-            <div class="mb-1 flex items-center gap-1.5">
-                <span class="text-sm font-medium text-gray-700">Base DN</span>
-                <x-field-info required="connection" example="DC=firma,DC=local">
-                    Ausgangspunkt im Verzeichnisbaum für alle Suchen nach Benutzern und Gruppen. Üblicherweise die
-                    Domäne in DN-Schreibweise.
-                </x-field-info>
-            </div>
-            <x-input type="text" name="base_dn" value="{{ old('base_dn', $d?->base_dn) }}" placeholder="DC=firma,DC=local" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
-            <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">User DN</span>
-                    <x-field-info example="OU=Benutzer,DC=firma,DC=local">
-                        Teilbaum, in dem nach Benutzern gesucht wird. Leer lassen, dann gilt die Base DN.
-                    </x-field-info>
+            <details class="group py-4" @if ($openSync) open @endif>
+                <summary class="flex cursor-pointer list-none items-start justify-between gap-4">
+                    <span>
+                        <span class="block text-sm font-medium text-gray-900">Abgleich und Reihenfolge</span>
+                        <span class="block text-xs text-gray-500">Für große Verzeichnisse oder mehrere Domain Controller.</span>
+                    </span>
+                    <svg class="mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" /></svg>
+                </summary>
+                <div class="mt-4 space-y-4">
+                    <label class="flex items-start gap-2 text-sm text-gray-700" x-show="type === 'active_directory'">
+                        <x-checkbox name="delta_sync_enabled" value="1" :checked="old('delta_sync_enabled', $d?->delta_sync_enabled)" class="mt-0.5" />
+                        <span>
+                            Zwischendurch nur Änderungen abgleichen
+                            <span class="block text-xs text-gray-500">Alle zehn Minuten werden nur die seit dem letzten Lauf geänderten Objekte geholt. Das entlastet große Verzeichnisse. Täglich läuft weiterhin ein voller Abgleich.</span>
+                        </span>
+                    </label>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <x-input-label>Fester Domain Controller</x-input-label>
+                            <x-input type="text" name="domain_controller" value="{{ old('domain_controller', $d?->domain_controller) }}" placeholder="dc01.firma.local" />
+                            <p class="mt-1 text-xs text-gray-500">Empfohlen für den Änderungs-Abgleich, weil jeder Controller seine eigene Zählung führt.</p>
+                        </div>
+                        <div>
+                            <x-input-label>Priorität</x-input-label>
+                            <x-input type="number" name="priority" value="{{ old('priority', $d?->priority ?? 0) }}" class="sm:!w-32" />
+                            <p class="mt-1 text-xs text-gray-500">Bei mehreren Verzeichnissen: die höhere Zahl steht zuerst.</p>
+                        </div>
+                    </div>
                 </div>
-                <x-input type="text" name="user_dn" value="{{ old('user_dn', $d?->user_dn) }}" placeholder="OU=Benutzer,DC=firma,DC=local" />
-            </div>
-            <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Group DN</span>
-                    <x-field-info example="OU=Gruppen,DC=firma,DC=local">
-                        Teilbaum, in dem nach <em>Gruppenobjekten</em> gesucht wird (für die Gruppenliste und
-                        die Rollen-Zuordnung). <strong>Kein</strong> Mitgliedschaftsfilter für Benutzer, dafür ist
-                        das Feld „Anmeldung auf Gruppen beschränken" unten da. Leer = Base DN.
-                    </x-field-info>
-                </div>
-                <x-input type="text" name="group_dn" value="{{ old('group_dn', $d?->group_dn) }}" placeholder="OU=Gruppen,DC=firma,DC=local" />
-            </div>
+            </details>
         </div>
-
-        <div class="grid grid-cols-2 gap-4">
-            <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Bind User</span>
-                    <x-field-info required="connection" example="svc-ldap@firma.local oder FIRMA\svc-ldap">
-                        Konto, mit dem sich die Anwendung am Verzeichnis anmeldet, um zu suchen. Ein Konto mit
-                        Leserechten genügt, kein Domänen-Admin.
-                    </x-field-info>
-                </div>
-                <x-input type="text" name="bind_user" value="{{ old('bind_user', $d?->bind_user) }}" placeholder="svc-ldap@firma.local" />
-            </div>
-            <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Bind Password</span>
-                    <x-field-info :required="$d ? 'optional' : 'connection'">
-                        Passwort des Bind-Kontos. Wird verschlüsselt gespeichert.
-                        @if($d) Leer lassen behält das gespeicherte Passwort. @endif
-                    </x-field-info>
-                </div>
-                <x-input type="password" name="bind_password" autocomplete="new-password" placeholder="{{ $d ? '••••••• (unverändert)' : '' }}" />
-            </div>
-        </div>
-    </section>
-
-    {{-- 4. Zusätzliche Angaben --}}
-    <section class="space-y-4 border-t border-gray-100 pt-6">
-        <div>
-            <h4 class="text-sm font-semibold text-gray-900">Zusätzliche Angaben</h4>
-            <p class="text-xs text-gray-500">Nur nötig, wenn der UPN-Suffix vom Domainnamen abweicht oder Windows-SSO läuft.</p>
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
-            <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">UPN-Suffix</span>
-                    <x-field-info example="firma.de">
-                        User-Principal-Name-Suffix, falls er vom Domainnamen abweicht. Erlaubt die Anmeldung per
-                        <code class="rounded bg-gray-100 px-1">benutzer@suffix</code>.
-                    </x-field-info>
-                </div>
-                <x-input type="text" name="upn_suffix" value="{{ old('upn_suffix', $d?->upn_suffix) }}" placeholder="firma.de" />
-            </div>
-            <div>
-                <div class="mb-1 flex items-center gap-1.5">
-                    <span class="text-sm font-medium text-gray-700">Kerberos Realm</span>
-                    <x-field-info example="FIRMA.LOCAL">
-                        Realm für die Prüfung von Kerberos-Tickets bei Windows-SSO. Meist identisch mit dem Feld Realm.
-                    </x-field-info>
-                </div>
-                <x-input type="text" name="kerberos_realm" value="{{ old('kerberos_realm', $d?->kerberos_realm) }}" placeholder="FIRMA.LOCAL" />
-            </div>
-        </div>
-    </section>
-
-    {{-- 5. Anmeldung einschränken --}}
-    <section class="space-y-4 border-t border-gray-100 pt-6">
-        <div>
-            <h4 class="text-sm font-semibold text-gray-900">Anmeldung einschränken</h4>
-            <p class="text-xs text-gray-500">Optional. Legt fest, wer sich überhaupt anmelden darf und was mit verschwundenen Konten passiert.</p>
-        </div>
-
-        <div>
-            <div class="mb-1 flex items-center gap-1.5">
-                <span class="text-sm font-medium text-gray-700">Anmeldung auf Gruppen beschränken</span>
-                <x-field-info example="CN=IDP-Login,OU=Gruppen,DC=firma,DC=local">
-                    Eine Gruppe pro Zeile (voller DN oder nur der CN). Ist etwas eingetragen, werden nur Benutzer
-                    synchronisiert und angemeldet, die (auch über verschachtelte Gruppen) Mitglied mindestens einer
-                    dieser Gruppen sind. Leer = alle Benutzer im User DN.
-                </x-field-info>
-            </div>
-            <x-textarea name="login_group_filter" rows="2" class="font-mono text-xs"
-                        placeholder="CN=IDP-Login,OU=Gruppen,DC=firma,DC=local">{{ old('login_group_filter', $d?->login_group_filter) }}</x-textarea>
-        </div>
-
-        <div>
-            <div class="mb-1 flex items-center gap-1.5">
-                <span class="text-sm font-medium text-gray-700">Benutzer, die nicht mehr gefunden werden</span>
-                <x-field-info>
-                    Verhalten bei einer vollen Synchronisierung für Benutzer, die nicht mehr im Suchbereich
-                    liegen: aus dem User DN verschoben, im Verzeichnis gelöscht oder (bei gesetztem Gruppen-Filter)
-                    nicht mehr Mitglied. „Sperren" setzt sie inaktiv, „Löschen" entfernt sie samt
-                    Gruppen-Zuordnung. Liefert die Suche gar nichts, wird nichts angetastet.
-                </x-field-info>
-            </div>
-            <x-select name="stale_user_handling">
-                @php($cur = old('stale_user_handling', $d?->stale_user_handling ?? 'keep'))
-                <option value="keep" @selected($cur === 'keep')>Behalten (nichts tun)</option>
-                <option value="disable" @selected($cur === 'disable')>Sperren</option>
-                <option value="delete" @selected($cur === 'delete')>Löschen</option>
-            </x-select>
-        </div>
-    </section>
-
-    {{-- 6. Synchronisierung --}}
-    <section class="space-y-4 border-t border-gray-100 pt-6">
-        <div>
-            <h4 class="text-sm font-semibold text-gray-900">Synchronisierung</h4>
-            <p class="text-xs text-gray-500">Wie oft und wie umfangreich das Verzeichnis abgeglichen wird.</p>
-        </div>
-
-        <label class="flex items-start gap-2 text-sm text-gray-700">
-            <x-checkbox name="delta_sync_enabled" value="1" :checked="old('delta_sync_enabled', $d?->delta_sync_enabled)" class="mt-0.5" />
-            <span>
-                Delta-Synchronisierung
-                <x-field-info>
-                    Nur für Active Directory. Zwischen den vollen Läufen werden alle zehn Minuten
-                    ausschließlich die seit dem letzten Lauf geänderten Objekte abgefragt
-                    (<code class="rounded bg-gray-100 px-1">uSNChanged</code>). Das entlastet große
-                    Verzeichnisse deutlich. Die volle Synchronisierung läuft weiterhin täglich und
-                    räumt dabei verwaiste Konten auf – das kann eine Delta-Abfrage nicht leisten.
-                </x-field-info>
-                <span class="mt-0.5 block text-xs text-gray-500">
-                    Empfohlen mit fest gesetztem Domain Controller, da <code class="rounded bg-gray-100 px-1">uSNChanged</code>
-                    je Domänencontroller zählt. Bei einem Wechsel wird automatisch voll synchronisiert.
-                </span>
-            </span>
-        </label>
-    </section>
+    </x-card>
 </div>

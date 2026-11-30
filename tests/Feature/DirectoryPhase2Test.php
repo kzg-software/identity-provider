@@ -200,12 +200,14 @@ class DirectoryPhase2Test extends TestCase
 
         $this->actingAs($admin)->get(route('admin.directories.create'))
             ->assertOk()
-            ->assertSee('Erklärung zu diesem Feld', false)
-            ->assertSee('Für die Verbindung nötig');
+            ->assertSee('Pflicht')
+            ->assertSee('Verbindung prüfen')
+            ->assertSee('Weitere Einstellungen');
 
         $this->actingAs($admin)->get(route('admin.directories.edit', $directory))
             ->assertOk()
-            ->assertSee('Erklärung zu diesem Feld', false);
+            ->assertSee('Verbindung prüfen')
+            ->assertSee('Änderungen speichern');
     }
 
     public function test_group_role_mapping_can_be_created_and_deleted(): void
