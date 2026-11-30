@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Auth\LoginCompletion;
+use App\Auth\WindowsSso;
 use App\Directory\DirectoryConnectionResolver;
 use App\Directory\DirectoryResolver;
 use App\Directory\DirectorySyncService;
@@ -58,6 +59,13 @@ class WindowsSsoAuthenticate
         // In den Systemeinstellungen abschaltbar: dann erscheint für alle die
         // normale Anmeldeseite, auch wenn der Webserver eine Identität liefert.
         if (! SystemSetting::windowsSsoEnabled()) {
+            return $next($request);
+        }
+
+        // Windows-Anmeldung nur aus den eingetragenen Netzen: von außerhalb
+        // erscheint die normale Anmeldeseite, auch wenn der Webserver einen
+        // Benutzer liefert.
+        if (! WindowsSso::networkAllows($request->ip())) {
             return $next($request);
         }
 

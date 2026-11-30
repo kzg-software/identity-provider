@@ -58,6 +58,10 @@ class NegotiateController extends Controller
             return response()->json(['error' => 'disabled'], 403);
         }
 
+        if (! WindowsSso::networkAllows($request->ip())) {
+            return response()->json(['error' => 'network_not_allowed'], 403);
+        }
+
         if ($request->cookie('auth_manual') === '1' && ! WindowsSso::isExplicit($request)) {
             return response()->json(['error' => 'manual_logout'], 401);
         }

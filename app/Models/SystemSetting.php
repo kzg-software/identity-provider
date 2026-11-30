@@ -56,6 +56,15 @@ class SystemSetting extends Model
     }
 
     /**
+     * Netze (IP-Adressen oder CIDR, getrennt durch Zeilenumbruch oder Komma),
+     * aus denen die Windows-Anmeldung angeboten wird. Leer: von überall.
+     */
+    public static function windowsSsoNetworks(): string
+    {
+        return (string) static::get('windows_sso_networks', '');
+    }
+
+    /**
      * Zeigt die Anmeldeseite den Button „Mit Windows anmelden“ (wenn die
      * Windows-Anmeldung an ist und ein Verfahren bereitsteht)? Standard: an.
      */

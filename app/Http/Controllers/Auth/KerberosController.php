@@ -44,6 +44,10 @@ class KerberosController extends Controller
             return response()->json(['error' => 'disabled'], 403);
         }
 
+        if (! WindowsSso::networkAllows($request->ip())) {
+            return response()->json(['error' => 'network_not_allowed'], 403);
+        }
+
         if (! $this->kerberos->isConfigured()) {
             return response()->json(['error' => 'not_configured'], 503);
         }

@@ -29,6 +29,7 @@ Dort stehen auch alle Verfahren der Windows-Anmeldung nebeneinander.
 - [Schritt 6: Browser vorbereiten](#schritt-6-browser-vorbereiten)
 - [Schritt 7: Testen](#schritt-7-testen)
 - [Button „Mit Windows anmelden“](#button-mit-windows-anmelden)
+- [Windows-Anmeldung nur aus bestimmten Netzen](#windows-anmeldung-nur-aus-bestimmten-netzen)
 - [Reverse Proxy und nginx](#reverse-proxy-und-nginx)
 - [Wie Benutzer zugeordnet werden](#wie-benutzer-zugeordnet-werden)
 - [Keytab erneuern (Kennwortwechsel)](#keytab-erneuern-kennwortwechsel)
@@ -390,6 +391,50 @@ Der **Systemstatus** zeigt Kerberos als eigene Zeile, und im **Audit-Log**
 erscheinen die Anmeldungen als „Anmeldung über Windows“ mit Methode
 `windows_sso_kerberos` und dem Principal.
 
+## Windows-Anmeldung nur aus bestimmten Netzen
+
+Kerberos klappt nur, wenn der Rechner den Domain Controller erreicht. Wer von
+außerhalb kommt (Heimarbeit ohne VPN, Mobilgerät), bekommt sonst vergeblich den
+stillen Anmeldeversuch und den Windows-Button zu sehen. Mit einer Netzliste
+bietet das System die Windows-Anmeldung nur dort an, wo sie gedacht ist:
+
+1. **Administration, Windows-Anmeldung** öffnen.
+2. Im Feld **Windows-Anmeldung nur aus diesen Netzen anbieten** die Netze eintragen,
+   eins pro Zeile oder durch Komma getrennt:
+
+   ```
+   10.0.0.0/8
+   192.168.1.0/24
+   203.0.113.7
+   fd00::/8
+   ```
+
+3. Speichern.
+
+Was passiert:
+
+- **Aus den Netzen:** Alles wie gewohnt, mit stillem Versuch und Button.
+- **Von anderswo:** Kein stiller Versuch, kein Button, die Anmeldeseite zeigt
+  gleich Passwort und Passkey. Die Endpunkte `/auth/kerberos` und
+  `/auth/negotiate` antworten mit `403`, und ein Benutzer, den der Webserver per
+  `REMOTE_USER` meldet, wird nicht automatisch angemeldet. Die Einschränkung
+  gilt also für **alle** Verfahren und nicht nur für die Anzeige.
+- **Leer:** Keine Einschränkung, die Windows-Anmeldung wird überall angeboten
+  (Standard).
+- **Der Test** unter **Anmeldung testen** funktioniert auch von außerhalb, damit
+  man Kerberos prüfen kann. Unter der Netzliste steht, ob die eigene Adresse in
+  den Netzen liegt.
+
+Wichtig: Entscheidend ist die Adresse, die das System für den Client sieht.
+Hinter einem Reverse Proxy ist das nur dann die echte Adresse, wenn
+`TRUSTED_PROXIES` gesetzt ist (siehe [DEPLOYMENT.md](DEPLOYMENT.md)). Sonst
+sieht das System immer die Adresse des Proxys. Stimmt die unter der Netzliste
+angezeigte Adresse nicht mit deiner überein, ist das die Ursache.
+
+Die Liste ersetzt keine Sicherheit: Wer ein gültiges Kerberos-Ticket hat, wird
+auch bei einer gefälschten Adresse nur als er selbst angemeldet. Sie ist vor
+allem eine Bequemlichkeit und beim alten NTLM-Endpunkt eine zusätzliche Bremse.
+
 ## Reverse Proxy und nginx
 
 Kerberos ist **nicht** an die Verbindung gebunden. Ein Reverse Proxy, der TLS
@@ -638,6 +683,7 @@ meldet.
 |---|---|---|
 | Administration, Windows-Anmeldung | Automatische Windows-Anmeldung aktiv | Gesamtschalter: Schaltet **alle** Verfahren (Kerberos, NTLM, `REMOTE_USER`) und den Button ein oder aus. Steht auch unter Systemeinstellungen, Anmeldung |
 | Administration, Windows-Anmeldung | Button „Mit Windows anmelden“ auf der Anmeldeseite | Button ein/aus (Standard: an) |
+| Administration, Windows-Anmeldung | Windows-Anmeldung nur aus diesen Netzen anbieten | Netze (IPv4/IPv6, CIDR), aus denen die Windows-Anmeldung angeboten wird. Leer: überall |
 | Administration, Windows-Anmeldung | Alten NTLM-Endpunkt weiter erlauben | Veraltetes Verfahren an/aus |
 | Administration, Windows-Anmeldung | Keytab hochladen/entfernen | Schlüssel des Dienstkontos |
 | Administration, Windows-Anmeldung | Einrichtungsanleitung ausblenden/anzeigen | Assistent mit den Schritten |

@@ -6,6 +6,7 @@ use App\Auth\Kerberos\KerberosCrypto;
 use App\Auth\Kerberos\KerberosException;
 use App\Auth\Kerberos\KerberosOutcome;
 use App\Auth\Kerberos\KerberosService;
+use App\Auth\WindowsSso;
 use App\Auth\WindowsSsoLogin;
 use App\Directory\DirectoryResolver;
 use App\Directory\GroupMembershipFilter;
@@ -14,10 +15,12 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Directory;
 use App\Models\SystemSetting;
+use App\Support\AccessRestrictions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -63,6 +66,9 @@ class KerberosController extends Controller
                 'netbios' => $netbios,
                 'probeOkAt' => $probeOkAt ? Carbon::parse($probeOkAt) : null,
             ],
+            'networks' => SystemSetting::windowsSsoNetworks(),
+            'clientIp' => request()->ip(),
+            'clientInNetwork' => WindowsSso::networkAllows(request()->ip()),
             'introHidden' => SystemSetting::bool('kerberos_intro_hidden', false),
             'buttonEnabled' => SystemSetting::windowsLoginButtonEnabled(),
             'webserverUser' => request()->server('REMOTE_USER') ?? request()->server('AUTH_USER') ?? request()->server('REDIRECT_REMOTE_USER') ?? request()->server('PHP_AUTH_USER'),
@@ -115,6 +121,20 @@ class KerberosController extends Controller
     /** Die drei Schalter der Windows-Anmeldung in einem Formular. */
     public function updateSettings(Request $request): RedirectResponse
     {
+        $data = $request->validate(['windows_sso_networks' => 'nullable|string|max:4000']);
+
+        $entries = AccessRestrictions::parseIpRanges($data['windows_sso_networks'] ?? '');
+        $invalid = array_filter($entries, fn (string $entry) => ! AccessRestrictions::isValidIpRange($entry));
+
+        if ($invalid !== []) {
+            throw ValidationException::withMessages([
+                'windows_sso_networks' => 'Ungültiger Eintrag: '.implode(', ', $invalid).'. Erlaubt sind IP-Adressen und Netze wie 10.0.0.0/8 oder 192.168.1.0/24 (IPv4 und IPv6).',
+            ]);
+        }
+
+        $networks = implode("\n", $entries);
+        SystemSetting::set('windows_sso_networks', $networks);
+
         $settings = [
             'windows_sso_enabled' => $request->boolean('windows_sso_enabled'),
             'windows_login_button_enabled' => $request->boolean('windows_login_button_enabled'),
@@ -125,7 +145,7 @@ class KerberosController extends Controller
             SystemSetting::set($key, $value ? '1' : '0');
         }
 
-        AuditLog::record('kerberos.settings_changed', $request->user(), $settings);
+        AuditLog::record('kerberos.settings_changed', $request->user(), $settings + ['networks' => $entries]);
 
         return back()->with('status', 'Die Einstellungen der Windows-Anmeldung sind gespeichert.');
     }

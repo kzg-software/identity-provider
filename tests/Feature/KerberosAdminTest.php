@@ -187,6 +187,56 @@ class KerberosAdminTest extends TestCase
         $this->assertTrue(SystemSetting::ntlmLegacyEnabled());
     }
 
+    public function test_networks_are_saved_normalised_and_the_own_address_is_shown(): void
+    {
+        $this->actingAs($this->admin)
+            ->put(route('admin.kerberos.settings'), [
+                'windows_sso_enabled' => '1',
+                'windows_sso_networks' => "10.0.0.0/8, 192.168.1.0/24\n 127.0.0.1 ",
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame("10.0.0.0/8\n192.168.1.0/24\n127.0.0.1", SystemSetting::windowsSsoNetworks());
+
+        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
+            ->assertOk()
+            ->assertSee('Deine Adresse laut System')
+            ->assertSee('liegt in den eingetragenen Netzen');
+
+        $this->actingAs($this->admin)
+            ->put(route('admin.kerberos.settings'), ['windows_sso_enabled' => '1', 'windows_sso_networks' => '10.0.0.0/8'])
+            ->assertRedirect();
+
+        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
+            ->assertOk()->assertSee('liegt außerhalb');
+    }
+
+    public function test_empty_networks_mean_no_restriction(): void
+    {
+        SystemSetting::set('windows_sso_networks', '10.0.0.0/8');
+
+        $this->actingAs($this->admin)
+            ->put(route('admin.kerberos.settings'), ['windows_sso_enabled' => '1', 'windows_sso_networks' => ''])
+            ->assertRedirect();
+
+        $this->assertSame('', SystemSetting::windowsSsoNetworks());
+
+        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))->assertOk()->assertSee('keine Einschränkung');
+    }
+
+    public function test_invalid_networks_are_rejected_and_nothing_is_saved(): void
+    {
+        SystemSetting::set('windows_sso_networks', '10.0.0.0/8');
+
+        $this->actingAs($this->admin)
+            ->put(route('admin.kerberos.settings'), ['windows_sso_enabled' => '0', 'windows_sso_networks' => "10.0.0.0/33\nbanane"])
+            ->assertSessionHasErrors('windows_sso_networks');
+
+        $this->assertSame('10.0.0.0/8', SystemSetting::windowsSsoNetworks());
+        $this->assertTrue(SystemSetting::windowsSsoEnabled());
+    }
+
     public function test_overview_lists_all_ways_of_windows_login(): void
     {
         $this->actingAs($this->admin)->get(route('admin.kerberos.index'))

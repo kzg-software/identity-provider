@@ -351,6 +351,8 @@ ihn an.
 Die vollständige Anleitung mit allen Werten, Browser-Einstellungen und
 Fehlersuche steht in [docs/KERBEROS.md](docs/KERBEROS.md).
 
+Die Windows-Anmeldung lässt sich auf bestimmte Netze beschränken (z. B. nur das Firmennetz). Von außerhalb erscheint gleich die Anmeldung mit Passwort und Passkey.
+
 Der alte Endpunkt `/auth/negotiate` (NTLM) ist **veraltet** und wird in einer
 späteren Version abgeschaltet. Er prüft den gemeldeten Namen nicht gegen den
 Domain Controller. Er lässt sich unter **Administration, Windows-Anmeldung** abschalten.

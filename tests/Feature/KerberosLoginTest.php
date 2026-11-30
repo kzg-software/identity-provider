@@ -458,6 +458,95 @@ class KerberosLoginTest extends TestCase
     }
 
     // ---------------------------------------------------------------
+    // Windows-Anmeldung nur aus bestimmten Netzen
+    // ---------------------------------------------------------------
+
+    private function fromAddress(string $ip): static
+    {
+        return $this->withServerVariables(['REMOTE_ADDR' => $ip]);
+    }
+
+    public function test_without_networks_windows_login_is_offered_from_everywhere(): void
+    {
+        $this->fromAddress('203.0.113.9')->get(route('login'))->assertOk()->assertSee('Mit Windows anmelden');
+    }
+
+    public function test_login_page_offers_windows_login_inside_the_networks(): void
+    {
+        SystemSetting::set('windows_sso_networks', "10.0.0.0/8\n192.168.1.0/24");
+
+        $this->fromAddress('192.168.1.55')->get(route('login'))
+            ->assertOk()->assertSee('Mit Windows anmelden')->assertSee('auth/kerberos', false);
+    }
+
+    public function test_login_page_goes_straight_to_password_outside_the_networks(): void
+    {
+        SystemSetting::set('windows_sso_networks', '10.0.0.0/8');
+
+        $this->fromAddress('203.0.113.9')->get(route('login'))
+            ->assertOk()
+            ->assertDontSee('Mit Windows anmelden')
+            ->assertDontSee('auth/kerberos', false)
+            ->assertDontSee('auth/negotiate', false)
+            ->assertSee('Passwort');
+    }
+
+    public function test_endpoints_refuse_clients_outside_the_networks(): void
+    {
+        $this->emulateWithUser($this->makeDirectory());
+        SystemSetting::set('windows_sso_networks', '10.0.0.0/8');
+
+        $this->fromAddress('203.0.113.9')->get(route('auth.kerberos'), $this->negotiate())
+            ->assertStatus(403)->assertJson(['error' => 'network_not_allowed']);
+        $this->assertGuest();
+
+        // Auch der Klick auf den Button (explicit) umgeht das nicht.
+        $this->fromAddress('203.0.113.9')->get(route('auth.kerberos', ['explicit' => 1]), $this->negotiate())
+            ->assertStatus(403);
+        $this->assertGuest();
+
+        $this->fromAddress('203.0.113.9')->get(route('auth.negotiate'))
+            ->assertStatus(403)->assertJson(['error' => 'network_not_allowed']);
+    }
+
+    public function test_endpoints_work_inside_the_networks(): void
+    {
+        $this->emulateWithUser($this->makeDirectory());
+        SystemSetting::set('windows_sso_networks', '10.0.0.0/8');
+
+        $this->fromAddress('10.20.30.40')->get(route('auth.kerberos'), $this->negotiate())
+            ->assertOk()->assertJson(['success' => true]);
+        $this->assertAuthenticated();
+    }
+
+    public function test_ipv6_networks_and_single_addresses_work(): void
+    {
+        SystemSetting::set('windows_sso_networks', 'fd00::/8, 203.0.113.9');
+
+        $this->fromAddress('fd12::5')->get(route('login'))->assertSee('Mit Windows anmelden');
+        $this->fromAddress('203.0.113.9')->get(route('login'))->assertSee('Mit Windows anmelden');
+        $this->fromAddress('203.0.113.10')->get(route('login'))->assertDontSee('Mit Windows anmelden');
+    }
+
+    public function test_webserver_login_is_ignored_outside_the_networks(): void
+    {
+        $this->emulateWithUser($this->makeDirectory());
+        SystemSetting::set('windows_sso_networks', '10.0.0.0/8');
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9', 'REMOTE_USER' => 'RL\\jdoe'])->get(route('login'))->assertOk();
+        $this->assertGuest();
+    }
+
+    public function test_webserver_login_works_inside_the_networks(): void
+    {
+        $this->emulateWithUser($this->makeDirectory());
+        SystemSetting::set('windows_sso_networks', '10.0.0.0/8');
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.1.1.1', 'REMOTE_USER' => 'RL\\jdoe'])->get(route('login'));
+        $this->assertAuthenticated();
+    }
+
+    // ---------------------------------------------------------------
     // Veralteter NTLM-Endpunkt
     // ---------------------------------------------------------------
 

@@ -174,6 +174,29 @@
                 </span>
             </label>
 
+            <div>
+                <x-input-label>Windows-Anmeldung nur aus diesen Netzen anbieten
+                    <x-field-info example="10.0.0.0/8, 192.168.1.0/24">
+                        IP-Adressen oder Netze in CIDR-Schreibweise (IPv4 und IPv6), eins pro Zeile oder durch Komma getrennt.
+                        Leer lassen, dann wird die Windows-Anmeldung überall angeboten. Von anderen Adressen aus gibt es keinen
+                        stillen Versuch und keinen Windows-Button, dort melden sich Benutzer gleich mit Passwort oder Passkey an.
+                        Das gilt für alle Verfahren. Hinter einem Reverse Proxy muss TRUSTED_PROXIES gesetzt sein, sonst sieht das
+                        System nur die Adresse des Proxys.
+                    </x-field-info>
+                </x-input-label>
+                <x-textarea name="windows_sso_networks" rows="3" placeholder="10.0.0.0/8&#10;192.168.1.0/24">{{ old('windows_sso_networks', $networks) }}</x-textarea>
+                <p class="mt-1 text-xs text-gray-500">
+                    Deine Adresse laut System: <code>{{ $clientIp }}</code>
+                    @if ($networks === '')
+                        (keine Einschränkung).
+                    @elseif ($clientInNetwork)
+                        <x-badge color="green">liegt in den eingetragenen Netzen</x-badge>
+                    @else
+                        <x-badge color="amber">liegt außerhalb</x-badge> Von hier würde die Windows-Anmeldung nicht angeboten.
+                    @endif
+                </p>
+            </div>
+
             <x-button type="submit" size="sm">Speichern</x-button>
         </form>
     </x-card>

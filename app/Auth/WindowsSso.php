@@ -4,6 +4,7 @@ namespace App\Auth;
 
 use App\Auth\Kerberos\KerberosService;
 use App\Models\SystemSetting;
+use App\Support\AccessRestrictions;
 use Illuminate\Http\Request;
 
 /**
@@ -20,6 +21,25 @@ class WindowsSso
     public static function enabled(): bool
     {
         return SystemSetting::windowsSsoEnabled();
+    }
+
+    /** Ist die Windows-Anmeldung auf bestimmte Netze beschränkt? */
+    public static function restrictedToNetworks(): bool
+    {
+        return AccessRestrictions::parseIpRanges(SystemSetting::windowsSsoNetworks()) !== [];
+    }
+
+    /**
+     * Darf diesem Client die Windows-Anmeldung angeboten werden? Ohne
+     * eingetragene Netze: ja. Mit Netzen nur, wenn seine Adresse darin liegt;
+     * von außerhalb gibt es dann gleich Passwort und Passkey.
+     *
+     * Die Adresse ist die, die Laravel für den Client ermittelt. Hinter einem
+     * Reverse Proxy muss dafür TRUSTED_PROXIES gesetzt sein.
+     */
+    public static function networkAllows(?string $ip): bool
+    {
+        return AccessRestrictions::ipAllowed($ip, SystemSetting::windowsSsoNetworks());
     }
 
     public static function kerberosAvailable(): bool
@@ -41,7 +61,7 @@ class WindowsSso
      */
     public static function endpoints(): array
     {
-        if (! self::enabled()) {
+        if (! self::enabled() || ! self::networkAllows(request()->ip())) {
             return [];
         }
 
