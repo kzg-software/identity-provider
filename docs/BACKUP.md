@@ -60,7 +60,7 @@ MySQL Datenbank einspielen und umgekehrt.
 
 ## Automatische Sicherung, Ziel und Aufbewahrung
 
-Unter **Administration, Datensicherung, Automatische Sicherung** lässt sich ein
+Unter **Administration, System, Datensicherung, Automatische Sicherung** lässt sich ein
 Zeitplan (täglich/wöchentlich) und ein Ziel einrichten: ein lokales
 Verzeichnis, S3, FTP oder SFTP.
 

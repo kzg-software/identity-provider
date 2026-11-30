@@ -2,15 +2,12 @@
 
 @php
     $sections = [
-        ['id' => 'overview', 'label' => 'Übersicht', 'icon' => 'grid', 'desc' => 'Was ist eingerichtet, was fehlt noch?'],
-        ['id' => 'general', 'label' => 'Allgemein', 'icon' => 'cog', 'desc' => 'Name, Adresse, Zeitzone, Sprache'],
-        ['id' => 'appearance', 'label' => 'Erscheinungsbild', 'icon' => 'paint', 'desc' => 'Farbe, Symbol, Titel, Hintergrund, eigenes CSS'],
-        ['id' => 'images', 'label' => 'Bilder', 'icon' => 'image', 'desc' => 'Banner, Favicon, Login-Hintergründe'],
-        ['id' => 'login', 'label' => 'Anmeldung', 'icon' => 'login', 'desc' => 'Windows-Anmeldung'],
-        ['id' => 'security', 'label' => 'Sicherheit', 'icon' => 'shield-check', 'desc' => 'Passwörter, Sperre, Zwei-Faktor, Passkeys'],
-        ['id' => 'email', 'label' => 'E-Mail', 'icon' => 'mail', 'desc' => 'Versand und Testnachricht'],
-        ['id' => 'audit', 'label' => 'Protokoll', 'icon' => 'journal', 'desc' => 'Aufbewahrung und Syslog'],
-        ['id' => 'maintenance', 'label' => 'Wartung', 'icon' => 'warning', 'desc' => 'System für Benutzer sperren'],
+        ['id' => 'general', 'label' => 'Allgemein', 'desc' => 'Name, Adresse, Zeitzone, Sprache'],
+        ['id' => 'appearance', 'label' => 'Aussehen', 'desc' => 'Farbe, Symbol, Banner, Anmeldeseite'],
+        ['id' => 'security', 'label' => 'Sicherheit', 'desc' => 'Passwörter, Sperre, Zwei-Faktor, Passkeys'],
+        ['id' => 'email', 'label' => 'E-Mail', 'desc' => 'Versand und Testnachricht'],
+        ['id' => 'audit', 'label' => 'Audit-Log', 'desc' => 'Aufbewahrung und Weiterleitung'],
+        ['id' => 'maintenance', 'label' => 'Wartung', 'desc' => 'System für Benutzer sperren'],
     ];
 
     $mailEnabled = ($settings['mail_enabled'] ?? '0') === '1';
@@ -26,17 +23,15 @@
             : ['Aus', 'gray'],
         'maintenance' => $maintenanceOn ? ['Aktiv', 'amber'] : null,
         'audit' => $syslogOn ? ['Syslog', 'green'] : null,
-        'images' => $logoPath ? null : ['Kein Banner', 'gray'],
     ];
 
     // In welchem Abschnitt liegt ein Feld? Damit Fehler den richtigen Abschnitt öffnen.
     $fieldSection = static function (string $field): string {
         return match (true) {
-            in_array($field, ['logo', 'favicon', 'login_background'], true) => 'images',
+            in_array($field, ['logo', 'favicon', 'login_background'], true) => 'appearance',
             in_array($field, ['accent_color', 'login_layout', 'logo_height_header', 'logo_height_login'], true),
             str_starts_with($field, 'brand_icon_'), str_starts_with($field, 'login_title_'), str_starts_with($field, 'header_title_'),
             str_starts_with($field, 'login_background_'), str_starts_with($field, 'custom_css') => 'appearance',
-            $field === 'windows_sso_enabled' => 'login',
             str_starts_with($field, 'password_'), str_starts_with($field, 'login_'), str_starts_with($field, 'trusted_device_'),
             str_starts_with($field, 'passkey_'), str_starts_with($field, 'new_device_') => 'security',
             str_starts_with($field, 'mail_'), $field === 'test_email' => 'email',
@@ -47,57 +42,20 @@
     };
     $errorSections = collect($errors->keys())->map($fieldSection)->unique()->values();
 
-    // "Übersicht": Prüfpunkte mit Zustand und Sprung in den passenden Abschnitt.
-    $checks = [
-        [
-            'ok' => $usesHttps, 'section' => 'general', 'action' => 'Prüfen',
-            'title' => 'Basis-URL mit HTTPS',
-            'text' => $usesHttps
-                ? 'Das System ist über HTTPS erreichbar.'
-                : 'Die Basis-URL beginnt nicht mit https://. Anmeldungen sollten verschlüsselt laufen.',
-        ],
-        [
-            'ok' => $mailEnabled && $mailConfigured, 'section' => 'email', 'action' => 'Einrichten',
-            'title' => 'E-Mail-Versand',
-            'text' => $mailEnabled && $mailConfigured
-                ? 'Aktiv. Passwort-Zurücksetzen und Benachrichtigungen per E-Mail funktionieren.'
-                : 'Nicht eingerichtet. Ohne E-Mail-Versand gibt es kein „Passwort vergessen“ und keine Benachrichtigungen.',
-        ],
-        [
-            'ok' => (bool) $logoPath, 'optional' => true, 'section' => 'images', 'action' => 'Hochladen',
-            'title' => 'Banner (Logo)',
-            'text' => $logoPath ? 'Ein Banner ist hochgeladen.' : 'Optional. Ohne Banner wird das Symbol angezeigt.',
-        ],
-        [
-            'ok' => ! $maintenanceOn, 'section' => 'maintenance', 'action' => 'Öffnen',
-            'title' => 'Wartungsmodus',
-            'text' => $maintenanceOn
-                ? 'Aktiv. Normale Benutzer sehen nur die Wartungsseite.'
-                : 'Aus. Das System ist normal erreichbar.',
-        ],
-        [
-            'ok' => $retentionDays > 0, 'optional' => true, 'section' => 'audit', 'action' => 'Festlegen',
-            'title' => 'Aufbewahrung des Audit-Logs',
-            'text' => $retentionDays > 0
-                ? "Einträge werden nach {$retentionDays} Tagen gelöscht."
-                : 'Einträge werden unbegrenzt aufbewahrt. Eine Frist hält die Datenbank klein.',
-        ],
-    ];
-    $openChecks = collect($checks)->filter(fn ($c) => ! $c['ok'] && empty($c['optional']))->count();
     $accent = old('accent_color', $settings['accent_color'] ?: \App\Support\AccentPalette::DEFAULT);
     $storage = \Illuminate\Support\Facades\Storage::disk('public');
 @endphp
 
 @section('admin-content')
 <x-page-header
-    title="Systemeinstellungen"
-    description="Grunddaten, Erscheinungsbild und Anmeldung des Systems. Änderungen wirken sofort für alle Benutzer." />
+    title="Einstellungen"
+    description="Name, Aussehen, Sicherheit und E-Mail des Systems. Gespeicherte Änderungen gelten sofort für alle Benutzer." />
 
 <div
     x-data="{
         tab: (() => {
             @if ($errorSections->isNotEmpty()) return @js($errorSections->first()); @endif
-            try { return localStorage.getItem('idp_settings_tab') || 'overview'; } catch (e) { return 'overview'; }
+            try { return localStorage.getItem('idp_settings_tab') || 'general'; } catch (e) { return 'general'; }
         })(),
         dirty: false,
         saving: false,
@@ -178,7 +136,7 @@
     <div class="mb-5 flex gap-2 overflow-x-auto pb-1 lg:hidden">
         @foreach ($sections as $s)
             <button type="button" @click="tab = '{{ $s['id'] }}'"
-                    :class="tab === '{{ $s['id'] }}' ? 'bg-laravel-600 text-white' : 'border border-gray-200 bg-white text-gray-600'"
+                    :class="tab === '{{ $s['id'] }}' ? 'bg-gray-900 text-white' : 'border border-gray-200 bg-white text-gray-600'"
                     class="relative shrink-0 rounded-full px-3 py-1.5 text-sm font-medium transition">{{ $s['label'] }}
                 @if ($errorSections->contains($s['id']))<span class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500"></span>@endif
             </button>
@@ -187,83 +145,34 @@
 
     <div class="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8">
         {{-- Desktop: Abschnittsnavigation --}}
-        <nav class="hidden lg:block">
-            <div class="space-y-1">
+        <nav class="hidden lg:block" aria-label="Einstellungen">
+            <ul class="sticky top-20 space-y-0.5">
                 @foreach ($sections as $s)
-                    <button type="button" @click="tab = '{{ $s['id'] }}'"
-                            :class="tab === '{{ $s['id'] }}' ? 'bg-laravel-50 text-laravel-700' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'"
-                            class="flex w-full items-start gap-2.5 rounded-md px-3 py-2 text-left transition">
-                        <x-icon name="{{ $s['icon'] }}" class="mt-0.5 h-4 w-4 shrink-0" />
-                        <span class="min-w-0 flex-1">
-                            <span class="flex items-center gap-1.5 text-sm font-medium">
+                    <li>
+                        <button type="button" @click="tab = '{{ $s['id'] }}'"
+                                :class="tab === '{{ $s['id'] }}' ? 'bg-white text-gray-900 ring-1 ring-gray-200' : 'text-gray-600 hover:text-gray-900'"
+                                class="block w-full rounded-md px-3 py-2 text-left transition">
+                            <span class="flex items-center gap-2 text-sm font-medium">
                                 {{ $s['label'] }}
                                 @if ($errorSections->contains($s['id']))
                                     <span class="h-2 w-2 rounded-full bg-red-500" title="Eingabefehler"></span>
-                                @elseif ($s['id'] === 'overview' && $openChecks > 0)
-                                    <span class="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-700">{{ $openChecks }}</span>
+                                @endif
+                                @if (! empty($sectionStatus[$s['id']]))
+                                    <x-badge :color="$sectionStatus[$s['id']][1]">{{ $sectionStatus[$s['id']][0] }}</x-badge>
                                 @endif
                             </span>
-                            <span class="block text-xs font-normal leading-snug text-gray-500">{{ $s['desc'] }}</span>
-                            @if (! empty($sectionStatus[$s['id']]))
-                                <x-badge :color="$sectionStatus[$s['id']][1]" class="mt-1 !px-2 !py-0 !text-[10px]">{{ $sectionStatus[$s['id']][0] }}</x-badge>
-                            @endif
-                        </span>
-                    </button>
+                            <span class="mt-0.5 block text-xs font-normal leading-snug text-gray-500">{{ $s['desc'] }}</span>
+                        </button>
+                    </li>
                 @endforeach
-            </div>
+            </ul>
         </nav>
-
         <div class="min-w-0 space-y-6">
             <form method="POST" action="{{ route('admin.settings.update') }}" class="space-y-6"
                   x-ref="form" @input="updateChanges()" @change="updateChanges()" @click="$nextTick(() => updateChanges())" @submit="saving = true">
                 @csrf
                 @method('PUT')
 
-                {{-- ===== Übersicht ===== --}}
-                <div x-show="tab === 'overview'" class="space-y-6">
-                    <x-card title="Zustand des Systems"
-                            description="Hier sieht man auf einen Blick, was bereits eingerichtet ist und was noch zu tun ist.">
-                        <ul class="divide-y divide-gray-100">
-                            @foreach ($checks as $check)
-                                <li class="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
-                                    @if ($check['ok'])
-                                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700" title="In Ordnung">
-                                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.8 3.8 6.8-6.8a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
-                                        </span>
-                                    @elseif (! empty($check['optional']))
-                                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500" title="Optional">
-                                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z"/></svg>
-                                        </span>
-                                    @else
-                                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700" title="Zu erledigen">
-                                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8.6 3.2a1.6 1.6 0 0 1 2.8 0l6 10.5A1.6 1.6 0 0 1 16 16H4a1.6 1.6 0 0 1-1.4-2.3l6-10.5ZM10 7a1 1 0 0 0-1 1v3a1 1 0 1 0 2 0V8a1 1 0 0 0-1-1Zm0 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>
-                                        </span>
-                                    @endif
-                                    <div class="min-w-0 flex-1">
-                                        <p class="text-sm font-medium text-gray-900">
-                                            {{ $check['title'] }}
-                                            @if (! $check['ok'] && ! empty($check['optional']))
-                                                <span class="ml-1 text-xs font-normal text-gray-400">optional</span>
-                                            @endif
-                                        </p>
-                                        <p class="mt-0.5 text-sm text-gray-500">{{ $check['text'] }}</p>
-                                    </div>
-                                    <x-button type="button" variant="secondary" size="sm" @click="tab = '{{ $check['section'] }}'; window.scrollTo({ top: 0, behavior: 'smooth' })">
-                                        {{ $check['ok'] ? 'Öffnen' : $check['action'] }}
-                                    </x-button>
-                                </li>
-                            @endforeach
-                        </ul>
-                    </x-card>
-
-                    <x-card title="So funktionieren die Einstellungen">
-                        <ul class="space-y-2 text-sm text-gray-600">
-                            <li><strong class="font-medium text-gray-900">Speichern:</strong> Änderungen in den Abschnitten Allgemein, Erscheinungsbild, Anmeldung, Sicherheit, E-Mail, Protokoll und Wartung werden erst mit „Speichern“ übernommen. Unten erscheint ein Hinweis, solange etwas ungespeichert ist.</li>
-                            <li><strong class="font-medium text-gray-900">Bilder:</strong> Banner, Favicon und Login-Hintergrund werden sofort beim Hochladen gespeichert.</li>
-                            <li><strong class="font-medium text-gray-900">Wirkung:</strong> Alles gilt sofort für alle Benutzer. Rot markierte Abschnitte in der Navigation enthalten Eingabefehler.</li>
-                        </ul>
-                    </x-card>
-                </div>
                 {{-- ===== Allgemein ===== --}}
                 <div x-show="tab === 'general'">
                     <x-card title="Allgemein" description="Name, Adresse und grundlegendes Verhalten.">
@@ -323,8 +232,7 @@
                                     </span>
                                 </template>
                                 <span class="truncate text-sm font-semibold text-gray-800" x-show="headerPreview" x-text="headerPreview"></span>
-                                <span class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium text-white" :style="`background:${accent}`">Administration</span>
-                            </div>
+                                                            </div>
                             {{-- Anmeldeseite --}}
                             <div class="flex flex-col items-center gap-2 bg-gray-50 px-3 py-6">
                                 <template x-if="hasLogo">
@@ -434,7 +342,7 @@
                     @php($bgCount = count($loginBackgroundPaths))
                     @php($cssScope = old('custom_css_scope', $settings['custom_css_scope'] ?: 'login'))
                     <x-card title="Hintergrund der Anmeldeseite"
-                            description="Die Bilder selbst lädst du unter „Bilder“ hoch. Mit mehreren Bildern kann der Hintergrund wechseln.">
+                            description="Die Bilder selbst lädst du weiter unten unter „Bilder“ hoch. Mit mehreren Bildern kann der Hintergrund wechseln.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Welches Bild wird gezeigt?"
                                            hint="Bei nur einem hinterlegten Bild ist die Auswahl egal.">
@@ -453,7 +361,7 @@
                                         @else
                                             {{ $bgCount }} Bilder hinterlegt.
                                         @endif
-                                        <button type="button" class="text-laravel-600 hover:text-laravel-700" @click="tab = 'images'">Bilder verwalten</button>
+                                        <a href="#bilder" class="text-laravel-600 hover:text-laravel-700">Bilder verwalten</a>
                                     </p>
                                 </div>
                             </x-setting-row>
@@ -499,27 +407,6 @@
                                 </p>
                             </x-setting-row>
                         </div>
-                    </x-card>
-                </div>
-
-                {{-- ===== Anmeldung ===== --}}
-                <div x-show="tab === 'login'">
-                    <x-card title="Windows-Anmeldung (Single Sign-On)"
-                            description="Betrifft nur Verzeichnis-Konten. Lokale Konten melden sich immer über die Anmeldeseite an.">
-                        <label class="flex cursor-pointer items-start gap-3">
-                            <input type="hidden" name="windows_sso_enabled" value="0">
-                            <x-checkbox name="windows_sso_enabled" value="1" class="mt-0.5"
-                                        :checked="old('windows_sso_enabled', $settings['windows_sso_enabled'] ?? '1') !== '0'" />
-                            <span>
-                                <span class="text-sm font-medium text-gray-900">Automatische Windows-Anmeldung aktiv</span>
-                                <span class="mt-1 block text-xs leading-relaxed text-gray-500">
-                                    Ist sie aktiv, werden Benutzer automatisch über ihr Windows-Konto angemeldet, per Kerberos
-                                    oder wenn der Webserver die Identität liefert. Ist sie aus, erscheint für alle die normale
-                                    Anmeldeseite. Kerberos richtest du unter
-                                    <a href="{{ route('admin.kerberos.index') }}" class="font-medium underline">Administration, Windows-Anmeldung</a> ein.
-                                </span>
-                            </span>
-                        </label>
                     </x-card>
                 </div>
 
@@ -759,9 +646,8 @@
                     </x-card>
                 </div>
 
-                {{-- Speicherleiste (nicht bei "Übersicht" und "Bilder") --}}
-                <div x-show="tab !== 'images' && tab !== 'overview'"
-                     class="sticky bottom-0 z-10 -mx-4 sm:mx-0">
+                {{-- Speicherleiste --}}
+                <div class="sticky bottom-0 z-10 -mx-4 sm:mx-0">
                     {{-- Was wurde verändert? --}}
                     <div x-show="dirty && showChanges" x-cloak x-transition
                          class="mb-2 max-h-64 overflow-y-auto border border-gray-200 bg-white px-4 py-3 shadow-lg sm:rounded-lg">
@@ -816,7 +702,11 @@
             </div>
 
             {{-- ===== Bilder (eigene Formulare, außerhalb des Einstellungsformulars) ===== --}}
-            <div x-show="tab === 'images'" class="space-y-6">
+            <div x-show="tab === 'appearance'" id="bilder" class="space-y-6">
+                <div>
+                    <h2 class="text-sm font-semibold text-gray-900">Bilder</h2>
+                    <p class="mt-1 text-sm text-gray-500">Banner, Favicon und Hintergründe werden sofort beim Hochladen gespeichert, ohne dass du oben auf „Speichern“ klicken musst.</p>
+                </div>
                 <x-card title="Banner (Logo)"
                         description="Ersetzt das Symbol im Kopfbereich und auf der Anmeldeseite. Am besten ein PNG oder SVG mit durchsichtigem Hintergrund.">
                     @if ($logoPath)
@@ -858,7 +748,7 @@
                 </x-card>
 
                 <x-card title="Login-Hintergründe"
-                        description="Vollflächige Hintergrundbilder der Anmeldeseite, bis zu {{ \App\Support\LoginBackgrounds::MAX_IMAGES }} Stück. Ob ein festes, zufälliges oder wechselndes Bild gezeigt wird, stellst du unter „Erscheinungsbild“ ein.">
+                        description="Vollflächige Hintergrundbilder der Anmeldeseite, bis zu {{ \App\Support\LoginBackgrounds::MAX_IMAGES }} Stück. Ob ein festes, zufälliges oder wechselndes Bild gezeigt wird, stellst du oben unter „Hintergrund der Anmeldeseite“ ein.">
                     @if ($loginBackgroundPaths !== [])
                         <ul class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                             @foreach ($loginBackgroundPaths as $i => $bgPath)

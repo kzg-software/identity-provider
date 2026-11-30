@@ -33,7 +33,7 @@ class DashboardAccessTest extends TestCase
         $response->assertViewIs('admin.dashboard');
         $response->assertSee('Benutzer insgesamt');
         $response->assertSee('Aktive Benutzer');
-        $response->assertSee('Schnellzugriffe');
+        $response->assertSee('Häufige Aufgaben');
     }
 
     public function test_admin_dashboard_route_shows_the_personal_portal(): void
@@ -227,7 +227,7 @@ class DashboardAccessTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
         $response->assertOk();
-        $response->assertSee('Fehlgeschlagene Logins (24h)');
+        $response->assertSee('Fehlgeschlagene Anmeldungen');
         $response->assertSee('>2<', false);
     }
 

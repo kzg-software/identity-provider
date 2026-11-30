@@ -22,7 +22,7 @@
                         <a href="{{ route('admin.directories.show', $directory) }}" class="font-medium text-laravel-600 hover:text-laravel-700">{{ $directory->name }}</a>
                     </span>
                 </td>
-                <td class="px-4 py-2"><x-badge>{{ $directory->type }}</x-badge></td>
+                <td class="px-4 py-2"><x-badge>{{ ['active_directory' => 'Active Directory', 'ldap' => 'LDAP'][$directory->type] ?? $directory->type }}</x-badge></td>
                 <td class="px-4 py-2 text-gray-600">{{ $directory->domain }}</td>
                 <td class="px-4 py-2">
                     @if ($directory->is_active)

@@ -111,4 +111,4 @@ durchreichen und dieselben großen Header erlauben.
 Der alte Endpunkt `/auth/negotiate` (NTLM) ist veraltet. Er prüft nur den vom
 Browser gemeldeten Benutzernamen, nicht dessen Echtheit gegen den Domain
 Controller, und wird in einer späteren Version entfernt. Er lässt sich unter
-**Administration, Windows-Anmeldung** abschalten.
+**Administration, Anmeldung, Windows-Anmeldung** abschalten.

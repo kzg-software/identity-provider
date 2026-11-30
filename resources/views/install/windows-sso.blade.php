@@ -7,7 +7,7 @@
     <strong>Option 1</strong>, das System prüft das Kerberos-Ticket selbst (empfohlen, nur Dienstkonto, SPN und Keytab nötig),
     oder <strong>Option 2</strong>, ein Webserver (IIS, Apache) prüft es und gibt den Benutzer in der Variable
     <code class="bg-gray-100 px-1 rounded">REMOTE_USER</code> weiter. Beides wird nach der Installation unter
-    <strong>Administration, Windows-Anmeldung</strong> übersichtlich verwaltet, dort gibt es auch eine
+    <strong>Administration, Anmeldung, Windows-Anmeldung</strong> übersichtlich verwaltet, dort gibt es auch eine
     Schritt-für-Schritt-Anleitung zum Kopieren. Ist nichts davon eingerichtet, erscheint einfach die normale
     Anmeldeseite. Die folgenden Angaben können auch leer bleiben und später ergänzt werden.
 </p>
@@ -26,7 +26,7 @@
             </ol>
             <pre class="bg-gray-100 p-2 rounded text-xs overflow-x-auto">ktpass /princ svc-auth@DOMAIN.LOCAL /mapuser DOMAIN\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab</pre>
             <ol class="list-decimal pl-5 space-y-1" start="4">
-                <li>Unter Administration, Windows-Anmeldung das Keytab hochladen.</li>
+                <li>Unter Administration, Anmeldung, Windows-Anmeldung das Keytab hochladen.</li>
                 <li>Am Verzeichnis das Feld <strong>Kerberos Realm</strong> setzen (<code class="bg-gray-100 px-1 rounded">DOMAIN.LOCAL</code>, Großbuchstaben).</li>
                 <li>Den Server in der Intranetzone der Browser eintragen und dort <strong>Jetzt testen</strong> klicken.</li>
             </ol>

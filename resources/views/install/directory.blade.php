@@ -4,7 +4,7 @@
 <h2 class="text-base font-semibold text-gray-900 mb-1">Active Directory (optional)</h2>
 <p class="text-sm text-gray-500 mb-4">
     Verbindung zu einem Active Directory oder LDAP-Verzeichnis, damit sich Benutzer mit ihrem Windows-Konto anmelden können.
-    Dieser Schritt ist freiwillig. Sie können ihn überspringen und später unter <em>Administration, Verzeichnisse</em> nachholen.
+    Dieser Schritt ist freiwillig. Sie können ihn überspringen und später unter <em>Administration, Anmeldung, Verzeichnisse</em> nachholen.
     Das
     <span class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-gray-300 text-[10px] font-semibold text-gray-500">i</span>
     neben jedem Feld erklärt es und nennt ein Beispiel.

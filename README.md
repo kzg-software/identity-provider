@@ -65,7 +65,7 @@ Alle Bilder stammen aus der [Demo](#demo-ausprobieren) mit erfundenen Daten.
 | ![Verzeichnisse](docs/screenshots/directories.png) | ![Audit-Log](docs/screenshots/audit-log.png) |
 | Verzeichnisse mit Status der Synchronisierung | Audit-Log |
 | ![Systemeinstellungen](docs/screenshots/settings.png) | |
-| Systemeinstellungen mit Übersicht, was noch fehlt | |
+| Einstellungen mit Abschnitten für Aussehen, Sicherheit und E-Mail | |
 
 ## Installation
 
@@ -331,7 +331,7 @@ empfohlen.
 - Synchronisiert wird täglich komplett und auf Wunsch alle zehn Minuten nur das
   Geänderte. Verschachtelte Gruppen werden aufgelöst.
 - Anmeldung und Synchronisierung lassen sich auf bestimmte Gruppen beschränken.
-- Unter **Rollen-Mapping** werden AD-Gruppen zu Rollen, zum Beispiel `admin`.
+- Unter **Rollen-Zuordnung** werden AD-Gruppen zu Rollen, zum Beispiel `admin`.
   Der lokale Administrator bleibt als Notzugang immer erhalten.
 
 Für die **Windows-Anmeldung** prüft das System das Kerberos-Ticket des Browsers
@@ -344,7 +344,7 @@ ihn an.
    (`setspn -S HTTP/auth.firma.local FIRMA\svc-auth`).
 2. Keytab erzeugen
    (`ktpass /princ svc-auth@FIRMA.LOCAL /mapuser FIRMA\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab`).
-3. Unter **Administration, Windows-Anmeldung** das Keytab hochladen und am Verzeichnis
+3. Unter **Administration, Anmeldung, Windows-Anmeldung** das Keytab hochladen und am Verzeichnis
    das Feld **Kerberos Realm** (`FIRMA.LOCAL`) setzen.
 4. Server in die Intranetzone der Browser aufnehmen, dann dort **Jetzt testen**.
 
@@ -355,7 +355,7 @@ Die Windows-Anmeldung lässt sich auf bestimmte Netze beschränken (z. B. nur da
 
 Der alte Endpunkt `/auth/negotiate` (NTLM) ist **veraltet** und wird in einer
 späteren Version abgeschaltet. Er prüft den gemeldeten Namen nicht gegen den
-Domain Controller. Er lässt sich unter **Administration, Windows-Anmeldung** abschalten.
+Domain Controller. Er lässt sich unter **Administration, Anmeldung, Windows-Anmeldung** abschalten.
 Webserver, die `REMOTE_USER` setzen (IIS, Apache), funktionieren weiterhin.
 
 ## Betrieb

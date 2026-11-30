@@ -110,6 +110,28 @@ class AuditEventLabels
         'user.sessions_revoked_others' => 'Andere Sitzungen beendet',
         'impersonate.start' => 'Als Benutzer angemeldet',
         'impersonate.stop' => 'Zurück zum Admin-Konto',
+
+        'admin.auto_backup_configured' => 'Automatische Sicherung eingestellt',
+        'admin.backup_auto_created' => 'Automatische Sicherung erstellt',
+        'admin.backup_auto_failed' => 'Automatische Sicherung fehlgeschlagen',
+        'admin.backup_created' => 'Sicherung erstellt',
+        'admin.backup_restored' => 'Sicherung wiederhergestellt',
+        'admin.directory_activated' => 'Verzeichnis aktiviert',
+        'admin.directory_created' => 'Verzeichnis angelegt',
+        'admin.directory_deactivated' => 'Verzeichnis deaktiviert',
+        'admin.directory_deleted' => 'Verzeichnis gelöscht',
+        'admin.directory_synced' => 'Verzeichnis synchronisiert',
+        'admin.directory_updated' => 'Verzeichnis geändert',
+        'admin.group_role_mapping_created' => 'Rollen-Zuordnung angelegt',
+        'admin.group_role_mapping_deleted' => 'Rollen-Zuordnung gelöscht',
+        'admin.impersonate_start' => 'Als Benutzer angemeldet',
+        'admin.impersonate_stop' => 'Zurück zum Admin-Konto',
+        'admin.mail_queue_cancelled' => 'E-Mail aus der Warteschlange entfernt',
+        'admin.mail_queue_flush' => 'Fehlgeschlagene E-Mails gelöscht',
+        'admin.mail_queue_retry' => 'E-Mail erneut versucht',
+        'admin.session_revoked' => 'Sitzung widerrufen',
+        'admin.user_updated' => 'Benutzer geändert',
+        'password.reset_completed' => 'Passwort zurückgesetzt',
     ];
 
     public static function label(string $event): string

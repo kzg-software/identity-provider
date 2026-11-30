@@ -21,7 +21,7 @@
                         @if ($application->logo_path)
                             <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($application->logo_path) }}" alt="" class="h-8 w-8 rounded object-contain bg-gray-50">
                         @else
-                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-laravel-50 text-laravel-600">
+                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-gray-100 text-gray-400">
                                 <x-icon name="building" class="h-4 w-4" />
                             </span>
                         @endif

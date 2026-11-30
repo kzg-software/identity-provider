@@ -1,13 +1,16 @@
 @extends('layouts.admin')
 
 @section('admin-content')
+@php
+    $update = \App\Services\UpdateChecker::status();
+    $failed = $kpis['failed_logins_24h'];
+@endphp
+
 <x-page-header
     title="Übersicht"
-    description="Der schnelle Blick auf dein System: Kennzahlen, offene Punkte und die letzten Anmeldungen." />
+    description="Was gerade im System los ist und was als Nächstes zu tun ist." />
 
-
-{{-- Neue Version verfügbar (pro Admin/Browser ausblendbar, erscheint bei neuem Release wieder) --}}
-@php $update = \App\Services\UpdateChecker::status(); @endphp
+{{-- Neue Version (pro Browser ausblendbar, erscheint bei einer neueren Version wieder) --}}
 @if ($update['update_available'])
     <div class="mb-6"
          x-data="{
@@ -18,53 +21,22 @@
             dismiss() { this.dismissed = true; try { localStorage.setItem(this.key, this.tag); } catch (e) {} },
          }"
          x-show="! dismissed" x-cloak>
-        <div class="flex items-stretch gap-2">
-            <a href="{{ route('admin.updates.index') }}"
-               class="flex flex-1 items-center justify-between gap-4 rounded-lg border border-laravel-300 bg-laravel-50 px-4 py-3 text-sm transition hover:bg-laravel-100">
-                <span class="flex items-center gap-2 text-laravel-700">
-                    <x-icon name="sparkles" class="h-4 w-4 text-laravel-600" />
-                    <span class="font-medium">Neue Version {{ $update['latest'] }} verfügbar</span>
-                    <span class="text-laravel-600">installiert: {{ $update['current'] }}</span>
-                </span>
-                <span class="shrink-0 text-xs text-laravel-600">Changelog &amp; Update &rarr;</span>
-            </a>
-            <button type="button" @click="dismiss()" title="Hinweis ausblenden"
-                    class="flex shrink-0 items-center rounded-lg border border-gray-200 px-2 text-gray-400 transition hover:bg-gray-50 hover:text-gray-600">
+        <div class="flex items-center gap-3 rounded-lg border border-laravel-300 bg-laravel-50 px-4 py-3 text-sm">
+            <p class="min-w-0 flex-1 text-gray-700">
+                <span class="font-medium text-gray-900">Neue Version {{ $update['latest'] }} verfügbar.</span>
+                Installiert ist {{ $update['current'] }}.
+                <a href="{{ route('admin.updates.index') }}" class="font-medium text-laravel-700 underline">Änderungen ansehen und aktualisieren</a>
+            </p>
+            <button type="button" @click="dismiss()" title="Hinweis ausblenden" class="shrink-0 p-1 text-gray-400 hover:text-gray-700">
                 <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
             </button>
         </div>
     </div>
 @endif
 
-{{-- KPIs --}}
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    @php
-        $kpiTiles = [
-            ['label' => 'Aktive Benutzer', 'value' => $kpis['users_active'], 'icon' => 'users'],
-            ['label' => 'Aktive Sessions', 'value' => $kpis['sessions_active'], 'icon' => 'monitor'],
-            ['label' => 'Fehlgeschlagene Logins (24h)', 'value' => $kpis['failed_logins_24h'], 'icon' => 'warning', 'accent' => $kpis['failed_logins_24h'] > 0],
-            ['label' => 'Aktive Anwendungen', 'value' => $kpis['applications'], 'icon' => 'building'],
-        ];
-    @endphp
-
-    @foreach ($kpiTiles as $tile)
-        <x-card :padding="true">
-            <div class="flex items-center justify-between">
-                <div>
-                    <div class="text-sm text-gray-500">{{ $tile['label'] }}</div>
-                    <div class="text-3xl font-semibold {{ ($tile['accent'] ?? false) ? 'text-amber-600' : 'text-gray-900' }} mt-1">{{ $tile['value'] }}</div>
-                </div>
-                <span class="flex items-center justify-center h-10 w-10 rounded-full {{ ($tile['accent'] ?? false) ? 'bg-amber-100 text-amber-600' : 'bg-laravel-50 text-laravel-600' }}">
-                    <x-icon :name="$tile['icon']" class="h-5 w-5" />
-                </span>
-            </div>
-        </x-card>
-    @endforeach
-</div>
-
-{{-- Warnungen (pro Admin/Browser ausblendbar; neue Warnungen erscheinen wieder) --}}
+{{-- Handlungsbedarf (pro Browser ausblendbar; neue Warnungen erscheinen wieder) --}}
 @if (count($warnings) > 0)
-    <div class="mb-6"
+    <section class="mb-6"
          x-data="{
             store: 'dashboard_warnings_hidden',
             hidden: (() => { try { return JSON.parse(localStorage.getItem('dashboard_warnings_hidden') || '[]'); } catch (e) { return []; } })(),
@@ -75,127 +47,124 @@
             get visibleCount() { return this.keys.filter(k => ! this.hidden.includes(k)).length; },
             get hiddenCount() { return this.keys.filter(k => this.hidden.includes(k)).length; },
          }">
-        <div class="flex items-center justify-between gap-4 mb-3">
-            <h2 class="flex items-center gap-2 text-sm font-semibold text-gray-700" x-show="visibleCount > 0" x-cloak>
-                <x-icon name="warning" class="h-4 w-4 text-amber-500" /> Handlungsbedarf
-            </h2>
-            <button type="button" x-show="hiddenCount > 0" x-cloak @click="reset()"
-                    class="text-xs text-gray-500 hover:text-gray-700">
+        <div class="mb-2 flex items-center justify-between gap-4">
+            <h2 class="text-sm font-semibold text-gray-900" x-show="visibleCount > 0" x-cloak>Handlungsbedarf</h2>
+            <button type="button" x-show="hiddenCount > 0" x-cloak @click="reset()" class="text-xs text-gray-500 hover:text-gray-800">
                 <span x-text="hiddenCount"></span> ausgeblendet, wieder einblenden
             </button>
         </div>
-        <div class="space-y-2">
+        <ul class="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white" x-show="visibleCount > 0" x-cloak>
             @foreach ($warnings as $warning)
                 @php
                     $isFail = ($warning['level'] ?? 'warn') === 'fail';
                     $wkey = md5($warning['label']);
                 @endphp
-                <div x-show="! hidden.includes('{{ $wkey }}')" x-cloak class="flex items-stretch gap-2">
-                    <a href="{{ $warning['url'] }}" class="flex flex-1 items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm transition {{ $isFail ? 'bg-red-50 border-red-200 hover:bg-red-100' : 'bg-amber-50 border-amber-200 hover:bg-amber-100' }}">
-                        <span class="flex items-center gap-2 {{ $isFail ? 'text-red-800' : 'text-amber-800' }}">
-                            <x-icon name="warning" class="h-4 w-4 {{ $isFail ? 'text-red-500' : 'text-amber-500' }}" />
-                            <span class="font-medium">{{ $warning['label'] }}</span>
-                            <span class="{{ $isFail ? 'text-red-600' : 'text-amber-600' }}">{{ $warning['detail'] }}</span>
-                        </span>
-                        <span class="text-xs {{ $isFail ? 'text-red-500' : 'text-amber-500' }} shrink-0">Ansehen &rarr;</span>
-                    </a>
-                    <button type="button" @click="dismiss('{{ $wkey }}')" title="Warnung ausblenden"
-                            class="shrink-0 flex items-center rounded-lg border border-gray-200 px-2 text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition">
+                <li x-show="! hidden.includes('{{ $wkey }}')" x-cloak class="flex items-center gap-3 px-4 py-3 text-sm">
+                    <span class="h-2 w-2 shrink-0 rounded-full {{ $isFail ? 'bg-red-500' : 'bg-amber-500' }}" aria-hidden="true"></span>
+                    <div class="min-w-0 flex-1">
+                        <span class="font-medium text-gray-900">{{ $warning['label'] }}</span>
+                        <span class="text-gray-500">{{ $warning['detail'] }}</span>
+                    </div>
+                    <a href="{{ $warning['url'] }}" class="shrink-0 font-medium text-laravel-700 hover:underline">Ansehen</a>
+                    <button type="button" @click="dismiss('{{ $wkey }}')" title="Ausblenden" class="shrink-0 p-1 text-gray-400 hover:text-gray-700">
                         <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
                     </button>
-                </div>
+                </li>
             @endforeach
-        </div>
-    </div>
+        </ul>
+    </section>
 @endif
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2 space-y-6">
-        {{-- Aktivität --}}
-        <x-card :padding="false">
-            <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-                <h2 class="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                    <x-icon name="activity" class="h-4 w-4 text-gray-400" /> Letzte Logins
-                </h2>
-                <a href="{{ route('admin.audit-log.index') }}" class="text-xs text-laravel-600 hover:text-laravel-700 font-medium">Alle im Audit-Log ansehen &rarr;</a>
+{{-- Kennzahlen --}}
+<dl class="mb-6 grid grid-cols-2 divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white lg:grid-cols-4 lg:divide-x">
+    <div class="p-5">
+        <dt class="text-sm text-gray-500">Aktive Benutzer</dt>
+        <dd class="mt-1 text-2xl font-semibold text-gray-900">{{ $kpis['users_active'] }}</dd>
+        <p class="mt-1 text-xs text-gray-500">Benutzer insgesamt: {{ $stats['users_total'] }}, davon {{ $stats['users_ad'] }} aus Verzeichnissen</p>
+    </div>
+    <div class="border-l border-gray-200 p-5 lg:border-l-0">
+        <dt class="text-sm text-gray-500">Gerade angemeldet</dt>
+        <dd class="mt-1 text-2xl font-semibold text-gray-900">{{ $kpis['sessions_active'] }}</dd>
+        <p class="mt-1 text-xs text-gray-500">aktive Sitzungen</p>
+    </div>
+    <div class="border-t border-gray-200 p-5 lg:border-t-0">
+        <dt class="text-sm text-gray-500">Anwendungen</dt>
+        <dd class="mt-1 text-2xl font-semibold text-gray-900">{{ $kpis['applications'] }}</dd>
+        <p class="mt-1 text-xs text-gray-500">{{ $stats['oauth_clients'] }} OpenID Connect, {{ $stats['saml_providers'] }} SAML</p>
+    </div>
+    <div class="border-l border-t border-gray-200 p-5 lg:border-l-0 lg:border-t-0">
+        <dt class="text-sm text-gray-500">Fehlgeschlagene Anmeldungen</dt>
+        <dd class="mt-1 text-2xl font-semibold {{ $failed > 0 ? 'text-amber-600' : 'text-gray-900' }}">{{ $failed }}</dd>
+        <p class="mt-1 text-xs text-gray-500">in den letzten 24 Stunden</p>
+    </div>
+</dl>
+
+<div class="grid gap-6 lg:grid-cols-3">
+    <div class="space-y-6 lg:col-span-2">
+        {{-- Erste Schritte --}}
+        @if (count($setup) > 0)
+            <section>
+                <h2 class="mb-2 text-sm font-semibold text-gray-900">Erste Schritte</h2>
+                <ul class="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white">
+                    @foreach ($setup as $step)
+                        <li>
+                            <a href="{{ $step['url'] }}" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50">
+                                <span class="h-4 w-4 shrink-0 rounded-full border-2 border-gray-300" aria-hidden="true"></span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="block font-medium text-gray-900">{{ $step['label'] }}</span>
+                                    <span class="block text-gray-500">{{ $step['detail'] }}</span>
+                                </span>
+                                <x-icon name="arrow-right" class="h-4 w-4 text-gray-400" />
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
+        {{-- Letzte Anmeldungen --}}
+        <section>
+            <div class="mb-2 flex items-center justify-between gap-4">
+                <h2 class="text-sm font-semibold text-gray-900">Letzte Anmeldungen</h2>
+                <a href="{{ route('admin.audit-log.index') }}" class="text-sm text-laravel-700 hover:underline">Alle im Audit-Log</a>
             </div>
-            <x-table>
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th class="px-4 py-2 text-left font-medium text-gray-500">Ereignis</th>
-                        <th class="px-4 py-2 text-left font-medium text-gray-500">Benutzer</th>
-                        <th class="px-4 py-2 text-left font-medium text-gray-500">IP</th>
-                        <th class="px-4 py-2 text-left font-medium text-gray-500">Zeitpunkt</th>
-                    </tr>
-                </thead>
+            <x-table :heads="['Wann', 'Benutzer', 'Ergebnis', 'IP-Adresse']">
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($recentLogins as $log)
                         <tr>
-                            <td class="px-4 py-2">
-                                <x-badge :color="$log->event === 'login.success' ? 'green' : 'red'">{{ $log->event }}</x-badge>
+                            <td class="whitespace-nowrap px-4 py-2.5 text-gray-500">{{ $log->created_at?->format('d.m.Y H:i') }}</td>
+                            <td class="px-4 py-2.5 text-gray-900">{{ $log->user?->name ?? ($log->metadata['username'] ?? '–') }}</td>
+                            <td class="px-4 py-2.5">
+                                <x-badge :color="$log->event === 'login.success' ? 'green' : 'red'">{{ $log->event === 'login.success' ? 'Erfolgreich' : 'Fehlgeschlagen' }}</x-badge>
                             </td>
-                            <td class="px-4 py-2 text-gray-700">{{ $log->user?->name ?? ($log->metadata['username'] ?? '–') }}</td>
-                            <td class="px-4 py-2 text-gray-500">{{ $log->ip_address }}</td>
-                            <td class="px-4 py-2 text-gray-500">{{ $log->created_at }}</td>
+                            <td class="px-4 py-2.5 text-gray-500">{{ $log->ip_address ?: '–' }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="px-4 py-3 text-gray-400">Keine Einträge.</td></tr>
+                        <x-empty-state cell :colspan="4" title="Noch keine Anmeldungen">Sobald sich jemand anmeldet, steht es hier.</x-empty-state>
                     @endforelse
                 </tbody>
             </x-table>
-        </x-card>
-
-        {{-- Sekundäre Statistik --}}
-        <x-card title="Übersicht">
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
-                <div>
-                    <div class="text-gray-500">Benutzer insgesamt</div>
-                    <div class="text-lg font-semibold text-gray-900">{{ $stats['users_total'] }}</div>
-                </div>
-                <div>
-                    <div class="text-gray-500">Lokal / AD</div>
-                    <div class="text-lg font-semibold text-gray-900">{{ $stats['users_local'] }} / {{ $stats['users_ad'] }}</div>
-                </div>
-                <div>
-                    <div class="text-gray-500">OAuth/OIDC-Clients</div>
-                    <div class="text-lg font-semibold text-gray-900">{{ $stats['oauth_clients'] }}</div>
-                </div>
-                <div>
-                    <div class="text-gray-500">SAML Service Provider</div>
-                    <div class="text-lg font-semibold text-gray-900">{{ $stats['saml_providers'] }}</div>
-                </div>
-                <div>
-                    <div class="text-gray-500">Verbundene Verzeichnisse</div>
-                    <div class="text-lg font-semibold text-gray-900">{{ $stats['directories_connected'] }}</div>
-                </div>
-            </div>
-        </x-card>
+        </section>
     </div>
 
-    {{-- Schnellzugriffe --}}
-    <div>
-        <x-card title="Schnellzugriffe" :padding="false">
-            <div class="divide-y divide-gray-100">
-                @php
-                    $quickActions = [
-                        ['route' => 'admin.applications.create', 'label' => 'Anwendung anlegen', 'icon' => 'plus'],
-                        ['route' => 'admin.users.index', 'label' => 'Benutzer verwalten', 'icon' => 'users'],
-                        ['route' => 'admin.directories.index', 'label' => 'Verzeichnis hinzufügen', 'icon' => 'server'],
-                        ['route' => 'admin.providers.index', 'label' => 'Provider verwalten', 'icon' => 'key'],
-                        ['route' => 'admin.settings.edit', 'label' => 'Systemeinstellungen', 'icon' => 'cog'],
-                        ['route' => 'admin.status.index', 'label' => 'Systemstatus prüfen', 'icon' => 'heart-pulse'],
-                    ];
-                @endphp
-                @foreach ($quickActions as $action)
-                    <a href="{{ route($action['route']) }}" class="flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 transition">
-                        <span class="flex items-center justify-center h-8 w-8 rounded-md bg-laravel-50 text-laravel-600">
-                            <x-icon :name="$action['icon']" class="h-4 w-4" />
-                        </span>
-                        {{ $action['label'] }}
+    {{-- Häufige Aufgaben --}}
+    <aside>
+        <h2 class="mb-2 text-sm font-semibold text-gray-900">Häufige Aufgaben</h2>
+        <ul class="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white text-sm">
+            @foreach ([
+                ['admin.users.create', 'Benutzer anlegen', 'Ein lokales Konto mit Passwort.'],
+                ['admin.applications.create', 'Anwendung anlegen', 'Ein Programm per OpenID Connect oder SAML anbinden.'],
+                ['admin.backups.index', 'Datensicherung erstellen', 'Alle Einstellungen und Daten als Datei sichern.'],
+                ['admin.status.index', 'Systemzustand prüfen', 'Automatische Prüfungen auf einen Blick.'],
+            ] as [$route, $label, $hint])
+                <li>
+                    <a href="{{ route($route) }}" class="block px-4 py-3 hover:bg-gray-50">
+                        <span class="block font-medium text-gray-900">{{ $label }}</span>
+                        <span class="block text-gray-500">{{ $hint }}</span>
                     </a>
-                @endforeach
-            </div>
-        </x-card>
-    </div>
+                </li>
+            @endforeach
+        </ul>
+    </aside>
 </div>
 @endsection

@@ -20,7 +20,7 @@ use Throwable;
  * VERALTET: NTLM-"Negotiate"-Endpunkt. Ersetzt durch die echte Kerberos-
  * Anmeldung (KerberosController, Route auth.kerberos), die das Ticket
  * kryptografisch prüft. Dieser Endpunkt wird in einer späteren Version
- * entfernt. Bis dahin lässt er sich unter Administration, Windows-Anmeldung abschalten.
+ * entfernt. Bis dahin lässt er sich unter Administration, Anmeldung, Windows-Anmeldung abschalten.
  *
  * Er ist eine Alternative für Setups ohne IIS/Apache davor, in denen es kein
  * Kerberos gab (z. B. direkt hinter `php artisan serve` / Laravel Herd).

@@ -91,7 +91,7 @@ class UpdateCheckTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.updates.index'));
 
         $response->assertOk();
-        $response->assertSee('Aktualisierungen');
+        $response->assertSee('Updates');
         $response->assertSee('v1.4.0');
         $response->assertSee('Neuer Footer mit Versionsnummer');
         $response->assertSee('So aktualisierst du');

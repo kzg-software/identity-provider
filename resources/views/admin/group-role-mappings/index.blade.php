@@ -10,25 +10,14 @@
 
 @section('admin-content')
 <x-page-header
-    title="Rollen-Mapping"
+    title="Rollen-Zuordnung"
     description="Legt fest, welche Verzeichnis-Gruppe welche Rolle bekommt. Wer in einer zugeordneten Gruppe ist, erhält die Rolle automatisch." />
 
 {{-- Überblick --}}
-<div class="mb-6 grid gap-4 sm:grid-cols-3">
-    <div class="rounded-lg border border-gray-200 bg-white px-5 py-4 shadow-sm">
-        <p class="text-2xl font-semibold text-gray-900">{{ $mappings->count() }}</p>
-        <p class="text-sm text-gray-500">{{ $mappings->count() === 1 ? 'Zuordnung' : 'Zuordnungen' }} von Gruppe zu Rolle</p>
-    </div>
-    <div class="rounded-lg border border-gray-200 bg-white px-5 py-4 shadow-sm">
-        <p class="text-2xl font-semibold text-gray-900">{{ count($roleStats) }}</p>
-        <p class="text-sm text-gray-500">{{ count($roleStats) === 1 ? 'Rolle wird' : 'Rollen werden' }} vergeben</p>
-    </div>
-    <div class="rounded-lg border border-gray-200 bg-white px-5 py-4 shadow-sm">
-        <p class="text-2xl font-semibold text-gray-900">{{ $totalViaMapping }}</p>
-        <p class="text-sm text-gray-500">Rollenvergaben an Benutzer über Gruppen</p>
-    </div>
-</div>
-
+<p class="mb-6 text-sm text-gray-500">
+    {{ $mappings->count() }} {{ $mappings->count() === 1 ? 'Zuordnung' : 'Zuordnungen' }},
+    {{ $totalViaMapping }} {{ $totalViaMapping === 1 ? 'Rollenvergabe' : 'Rollenvergaben' }} an Benutzer über Gruppen.
+</p>
 {{-- Neues Mapping --}}
 <x-card title="Neue Zuordnung" description="Drei Angaben: welche Gruppe, welche Rolle, in welchem Verzeichnis." class="mb-6">
     <form method="POST" action="{{ route('admin.group-role-mappings.store') }}"
@@ -44,7 +33,7 @@
         <div class="grid gap-5 lg:grid-cols-3">
             <div>
                 <x-input-label>
-                    <span class="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-laravel-50 text-xs font-semibold text-laravel-700">1</span>Gruppe
+                    1. Gruppe
                 </x-input-label>
                 <x-input type="text" name="group" list="known-ad-groups" required x-model="group" autocomplete="off"
                          placeholder="Gruppenname eingeben oder auswählen" />
@@ -74,7 +63,7 @@
 
             <div>
                 <x-input-label>
-                    <span class="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-laravel-50 text-xs font-semibold text-laravel-700">2</span>Rolle
+                    2. Rolle
                 </x-input-label>
                 <x-input type="text" name="role" required x-model="role" autocomplete="off" placeholder="z. B. admin" />
                 <div class="mt-2 flex flex-wrap gap-1.5">
@@ -91,7 +80,7 @@
 
             <div>
                 <x-input-label>
-                    <span class="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600">3</span>Verzeichnis <span class="ml-1 text-xs font-normal text-gray-400">optional</span>
+                    3. Verzeichnis <span class="ml-1 text-xs font-normal text-gray-400">optional</span>
                 </x-input-label>
                 <x-select name="directory_id">
                     <option value="">Alle Verzeichnisse</option>
@@ -197,7 +186,7 @@
 @endunless
 
 {{-- So funktioniert es --}}
-<x-card title="So funktioniert das Rollen-Mapping">
+<x-card title="So funktioniert die Rollen-Zuordnung">
     <ol class="list-decimal space-y-2 pl-5 text-sm text-gray-600">
         <li>Das System liest beim Verzeichnis-Abgleich (automatisch alle paar Minuten oder per „Synchronisieren“ unter <a href="{{ route('admin.directories.index') }}" class="text-laravel-600 hover:text-laravel-700">Verzeichnisse</a>) die Gruppen jedes Benutzers.</li>
         <li>Für jede Gruppe mit Zuordnung erhält der Benutzer die zugehörige Rolle. Auch verschachtelte Gruppen zählen mit.</li>

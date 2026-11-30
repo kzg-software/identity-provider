@@ -153,7 +153,7 @@
                     <span class="text-sm font-medium text-gray-700">Group DN</span>
                     <x-field-info example="OU=Gruppen,DC=firma,DC=local">
                         Teilbaum, in dem nach <em>Gruppenobjekten</em> gesucht wird (für die Gruppenliste und
-                        das Rollen-Mapping). <strong>Kein</strong> Mitgliedschaftsfilter für Benutzer, dafür ist
+                        die Rollen-Zuordnung). <strong>Kein</strong> Mitgliedschaftsfilter für Benutzer, dafür ist
                         das Feld „Anmeldung auf Gruppen beschränken" unten da. Leer = Base DN.
                     </x-field-info>
                 </div>

@@ -6,20 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Mail\SystemMail;
 use App\Models\AuditLog;
 use App\Models\SystemSetting;
-use App\Support\SvgSanitizer;
 use App\Support\AccentPalette;
 use App\Support\CustomCss;
-use App\Support\LoginBackgrounds;
 use App\Support\Locales;
+use App\Support\LoginBackgrounds;
 use App\Support\MailSettings;
 use App\Support\Secret;
+use App\Support\SvgSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -35,7 +35,6 @@ class SettingController extends Controller
         'custom_css', 'custom_css_scope',
         'logo_height_header', 'logo_height_login',
         'header_title_mode', 'header_title_text',
-        'windows_sso_enabled',
         'audit_log_retention_days',
         'audit_forward_enabled', 'audit_forward_host', 'audit_forward_port', 'audit_forward_protocol',
         'password_min_length', 'password_require_mixed_case', 'password_require_number',
@@ -116,7 +115,6 @@ class SettingController extends Controller
         ]);
 
         $data['maintenance_mode'] = $request->boolean('maintenance_mode') ? '1' : '0';
-        $data['windows_sso_enabled'] = $request->boolean('windows_sso_enabled') ? '1' : '0';
         $data['audit_forward_enabled'] = $request->boolean('audit_forward_enabled') ? '1' : '0';
         $data['audit_log_retention_days'] = (string) (int) ($data['audit_log_retention_days'] ?? 0);
         $data['audit_forward_port'] = (string) (int) ($data['audit_forward_port'] ?? 514);
@@ -266,7 +264,7 @@ class SettingController extends Controller
         $free = LoginBackgrounds::MAX_IMAGES - count(LoginBackgrounds::paths());
         if (count($files) > $free) {
             throw ValidationException::withMessages(['login_background' => $free > 0
-                ? "Es sind höchstens ".LoginBackgrounds::MAX_IMAGES." Hintergrundbilder möglich. Es können noch {$free} hinzugefügt werden."
+                ? 'Es sind höchstens '.LoginBackgrounds::MAX_IMAGES." Hintergrundbilder möglich. Es können noch {$free} hinzugefügt werden."
                 : 'Es sind bereits '.LoginBackgrounds::MAX_IMAGES.' Hintergrundbilder hinterlegt. Bitte zuerst eines entfernen.']);
         }
 

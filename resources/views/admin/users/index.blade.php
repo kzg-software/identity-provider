@@ -47,7 +47,7 @@
         <button type="button" class="text-xs text-laravel-700 hover:underline" @click="selected = []">Auswahl aufheben</button>
     </div>
 
-    <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm">
+    <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
             <thead class="bg-gray-50">
                 <tr>
@@ -59,7 +59,7 @@
                         @endif
                     </th>
                     @foreach (['Name', 'Benutzername', 'Quelle', 'Status', 'Letzter Login', ''] as $h)
-                        <th class="px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500">{{ $h }}</th>
+                        <th class="px-4 py-2.5 text-left text-xs font-medium text-gray-500">{{ $h }}</th>
                     @endforeach
                 </tr>
             </thead>
@@ -76,7 +76,7 @@
                         </td>
                         <td class="px-4 py-2 text-gray-600">{{ $user->username }}</td>
                         <td class="px-4 py-2">
-                            <x-badge>{{ $user->auth_source }}</x-badge>
+                            <x-badge>{{ $user->authSourceLabel() }}</x-badge>
                             @if ($user->is_admin)<x-badge color="laravel">Admin</x-badge>@endif
                         </td>
                         <td class="px-4 py-2">
@@ -86,7 +86,7 @@
                                 <x-badge color="red">gesperrt</x-badge>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-gray-500">{{ $user->last_login_at ?? 'noch nie' }}</td>
+                        <td class="px-4 py-2 text-gray-500">{{ $user->last_login_at?->format('d.m.Y H:i') ?? 'noch nie' }}</td>
                         <td class="px-4 py-2">
                             <div class="flex items-center justify-end gap-2 whitespace-nowrap">
                                 @if (! $user->is_admin && $user->is_active && $user->id !== auth()->id())

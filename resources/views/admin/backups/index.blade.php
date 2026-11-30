@@ -10,47 +10,32 @@
     title="Datensicherung"
     description="Das gesamte System als eine verschlüsselte Datei sichern und bei Bedarf daraus wiederherstellen." />
 
-<div class="grid gap-6 lg:grid-cols-2"
-     x-data="{ create: {{ $openCreate ? 'true' : 'false' }}, restore: {{ $openRestore ? 'true' : 'false' }} }">
+<div x-data="{ create: {{ $openCreate ? 'true' : 'false' }}, restore: {{ $openRestore ? 'true' : 'false' }} }">
 
-    {{-- Sicherung erstellen --}}
-    <x-card>
-        <div class="flex items-start gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-laravel-600 text-white">
-                <x-icon name="download" class="h-5 w-5" />
-            </span>
-            <div class="min-w-0">
-                <h2 class="text-base font-semibold text-gray-900">Sicherung erstellen</h2>
-                <p class="mt-1 text-sm text-gray-600">
-                    Enthält die Datenbank, die Konfiguration (.env) und alle hochgeladenen Dateien wie Logo,
-                    Favicon und Login-Hintergrund. Die Datei wird mit einem Passwort verschlüsselt.
-                </p>
-                <div class="mt-4">
-                    <x-button type="button" @click="create = true">Sicherung erstellen</x-button>
+    <x-card title="Von Hand sichern und wiederherstellen" :padding="false">
+        <div class="divide-y divide-gray-200">
+            <div class="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0">
+                    <h3 class="text-sm font-semibold text-gray-900">Sicherung erstellen</h3>
+                    <p class="mt-1 max-w-2xl text-sm text-gray-500">
+                        Enthält die Datenbank, die Konfiguration (.env) und alle hochgeladenen Dateien wie Logo,
+                        Favicon und Login-Hintergrund. Die Datei wird mit einem Passwort verschlüsselt.
+                    </p>
                 </div>
+                <x-button type="button" class="shrink-0" @click="create = true">Sicherung erstellen</x-button>
+            </div>
+            <div class="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0">
+                    <h3 class="text-sm font-semibold text-gray-900">Sicherung wiederherstellen</h3>
+                    <p class="mt-1 max-w-2xl text-sm text-gray-500">
+                        Spielt eine Sicherungsdatei ein und ersetzt dabei alle aktuellen Daten. Danach wirst du
+                        abgemeldet und musst dich neu anmelden.
+                    </p>
+                </div>
+                <x-button type="button" variant="secondary" class="shrink-0" @click="restore = true">Wiederherstellen</x-button>
             </div>
         </div>
     </x-card>
-
-    {{-- Sicherung wiederherstellen --}}
-    <x-card>
-        <div class="flex items-start gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gray-700 text-white">
-                <x-icon name="arrow-path" class="h-5 w-5" />
-            </span>
-            <div class="min-w-0">
-                <h2 class="text-base font-semibold text-gray-900">Sicherung wiederherstellen</h2>
-                <p class="mt-1 text-sm text-gray-600">
-                    Spielt eine Sicherungsdatei ein und ersetzt dabei alle aktuellen Daten. Danach wirst du
-                    abgemeldet und musst dich neu anmelden.
-                </p>
-                <div class="mt-4">
-                    <x-button type="button" variant="secondary" @click="restore = true">Wiederherstellen</x-button>
-                </div>
-            </div>
-        </div>
-    </x-card>
-
     {{-- Modal: erstellen --}}
     <div x-show="create" x-cloak style="display:none" class="fixed inset-0 z-50 flex items-center justify-center p-4" @keydown.escape.window="create = false">
         <div class="fixed inset-0 bg-gray-900/50" @click="create = false"></div>

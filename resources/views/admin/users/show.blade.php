@@ -3,7 +3,7 @@
 @section('admin-content')
 <x-page-header :title="$user->name" :back="route('admin.users.index')" back-label="Alle Benutzer">
     <x-slot:actions>
-        <x-badge>{{ $user->auth_source }}</x-badge>
+        <x-badge>{{ $user->authSourceLabel() }}</x-badge>
         @if ($user->is_admin)<x-badge color="laravel">Administrator</x-badge>@endif
         @if ($user->is_active)
             <x-badge color="green">aktiv</x-badge>
@@ -40,9 +40,9 @@
 
             <x-dl class="mt-4" :rows="[
                 'Domain' => $user->domain,
-                'Auth-Quelle' => $user->auth_source,
+                'Konto-Quelle' => $user->authSourceLabel(),
                 'Rollen' => $user->effectiveRoles() ? implode(', ', $user->effectiveRoles()) : '–',
-                'Letzter Login' => $user->last_login_at,
+                'Letzter Login' => $user->last_login_at?->format('d.m.Y H:i'),
             ]" />
         </x-card>
 
@@ -66,7 +66,7 @@
                     @if ($user->is_admin)
                         <x-button type="submit" variant="secondary" size="sm">Administrator-Rechte entziehen</x-button>
                         @if ($user->adminFromGroupMapping())
-                            <p class="mt-2 text-xs text-gray-400">Solange die Gruppe im Rollen-Mapping auf „admin" zeigt, wird der Benutzer beim nächsten Login wieder Administrator.</p>
+                            <p class="mt-2 text-xs text-gray-400">Solange die Gruppe in der Rollen-Zuordnung auf „admin" zeigt, wird der Benutzer beim nächsten Login wieder Administrator.</p>
                         @endif
                     @else
                         <x-button type="submit" size="sm">Zum Administrator machen</x-button>

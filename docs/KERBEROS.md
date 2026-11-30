@@ -43,7 +43,7 @@ Dort stehen auch alle Verfahren der Windows-Anmeldung nebeneinander.
 ## Zwei Wege, ein Schalter
 
 Es gibt zwei Wege, Windows-Benutzer anzumelden. Sie lassen sich gleichzeitig
-betreiben, die Seite **Administration, Windows-Anmeldung** zeigt beide
+betreiben, die Seite **Administration, Anmeldung, Windows-Anmeldung** zeigt beide
 nebeneinander:
 
 | Weg | Wer prüft das Ticket? | Wann sinnvoll |
@@ -99,7 +99,7 @@ Im Beispiel heißt die Domäne `firma.local`, das System `auth.firma.local`.
 | SPN | `HTTP/auth.firma.local` | Am Dienstkonto, `setspn`, Schritt 2 |
 | Principal im Keytab | `svc-auth@FIRMA.LOCAL` (Konto, nicht der SPN) | `ktpass /princ`, Schritt 3 |
 | Verschlüsselung | `AES256` (`/crypto AES256-SHA1`) | `ktpass` und am Dienstkonto |
-| Keytab | `auth.keytab` | Administration, Windows-Anmeldung, Hochladen |
+| Keytab | `auth.keytab` | Administration, Anmeldung, Windows-Anmeldung, Hochladen |
 | Adresse im Browser | `https://auth.firma.local` | Intranetzone bzw. `AuthServerAllowlist` |
 | Zeitabweichung | höchstens 5 Minuten | NTP |
 
@@ -249,7 +249,7 @@ Es gibt zwei Wege. Nimm den ersten, wenn du nichts Besonderes brauchst.
 ### Weg A: Hochladen (empfohlen)
 
 1. Als Administrator anmelden.
-2. **Administration, Windows-Anmeldung** öffnen.
+2. **Administration, Anmeldung, Windows-Anmeldung** öffnen.
 3. Bei **Keytab** die Datei `auth.keytab` auswählen und auf **Hochladen** klicken.
 
 Das System prüft die Datei, zeigt die enthaltenen Principals mit
@@ -293,7 +293,7 @@ Das System ordnet jeden angemeldeten Benutzer anhand des **Realms im Ticket**
 einem Verzeichnis zu. Ohne Eintrag meldet sich niemand an, auch wenn Kerberos
 selbst funktioniert.
 
-1. **Administration, Verzeichnisse** öffnen, das Active Directory bearbeiten.
+1. **Administration, Anmeldung, Verzeichnisse** öffnen, das Active Directory bearbeiten.
 2. Im Feld **Kerberos Realm** den Realm eintragen: `FIRMA.LOCAL`.
 3. Speichern.
 
@@ -304,7 +304,7 @@ auch `firma.local` eingetragen, passt es schon. Ein Ticket aus einem fremden
 Realm wird **nie** einem anderen Verzeichnis zugeschlagen. Bei mehreren Domänen
 oder Forests mit Vertrauensstellung legst du pro Realm ein Verzeichnis an.
 
-Die Seite **Administration, Windows-Anmeldung** zeigt zu jedem Realm im Keytab, welches
+Die Seite **Administration, Anmeldung, Windows-Anmeldung** zeigt zu jedem Realm im Keytab, welches
 Verzeichnis dazu gehört. „keins zugeordnet“ heißt: hier fehlt etwas.
 
 ## Schritt 6: Browser vorbereiten
@@ -350,7 +350,7 @@ zusätzlich `--auth-server-allowlist="auth.firma.local"`.
 
 ## Schritt 7: Testen
 
-1. **Administration, Windows-Anmeldung** öffnen.
+1. **Administration, Anmeldung, Windows-Anmeldung** öffnen.
 2. Bei **Anmeldung testen** auf **Jetzt testen** klicken. Dein Browser schickt
    sein Ticket, das System zeigt, wen es erkennt. Du wirst dabei nicht neu
    angemeldet und niemand wird angelegt.
@@ -377,7 +377,7 @@ Unter dem Anmeldeformular erscheint der Button **Mit Windows anmelden**, wenn
 - die **Automatische Windows-Anmeldung** aktiv ist,
 - mindestens ein Verfahren bereitsteht (Kerberos mit Keytab oder der alte
   NTLM-Endpunkt) und
-- der Button nicht abgeschaltet ist (Administration, Windows-Anmeldung,
+- der Button nicht abgeschaltet ist (Administration, Anmeldung, Windows-Anmeldung,
   **Button „Mit Windows anmelden“ auf der Anmeldeseite**, Standard: an).
 
 Er taucht auf, wenn die stille Anmeldung nicht klappt (z. B. weil der Browser
@@ -398,7 +398,7 @@ außerhalb kommt (Heimarbeit ohne VPN, Mobilgerät), bekommt sonst vergeblich de
 stillen Anmeldeversuch und den Windows-Button zu sehen. Mit einer Netzliste
 bietet das System die Windows-Anmeldung nur dort an, wo sie gedacht ist:
 
-1. **Administration, Windows-Anmeldung** öffnen.
+1. **Administration, Anmeldung, Windows-Anmeldung** öffnen.
 2. Im Feld **Windows-Anmeldung nur aus diesen Netzen anbieten** die Netze eintragen,
    eins pro Zeile oder durch Komma getrennt:
 
@@ -481,7 +481,7 @@ Die Kerberos-Prüfung braucht **keine** Einstellung am Webserver und kein
   zweiten Faktor verlangt, greift also auch hier.
 - Gruppen, Rollen und Attribute kommen wie immer aus dem Verzeichnis. Die
   Gruppen im Ticket (PAC) werden nicht ausgewertet.
-- Ist **Automatische Windows-Anmeldung aktiv** in den Systemeinstellungen
+- Ist **Automatische Windows-Anmeldung aktiv** unter Administration, Anmeldung, Windows-Anmeldung
   ausgeschaltet, benutzt das System Kerberos nicht.
 
 ## Keytab erneuern (Kennwortwechsel)
@@ -489,13 +489,13 @@ Die Kerberos-Prüfung braucht **keine** Einstellung am Webserver und kein
 Das Keytab enthält den Schlüssel zum Kennwort des Dienstkontos. Wird das Kennwort
 geändert (auch durch `ktpass`), hat das Konto eine neue **Schlüsselversion**, und
 Tickets, die der Domain Controller danach ausstellt, passen nicht mehr zum alten
-Keytab. Die Seite **Administration, Windows-Anmeldung** zeigt die Schlüsselversion (die
+Keytab. Die Seite **Administration, Anmeldung, Windows-Anmeldung** zeigt die Schlüsselversion (die
 Spalte **Version**).
 
 So wechselst du ohne Ausfall:
 
 1. Neues Keytab mit `ktpass` erzeugen (Schritt 3).
-2. In **Administration, Windows-Anmeldung** hochladen. Es ersetzt das bisherige.
+2. In **Administration, Anmeldung, Windows-Anmeldung** hochladen. Es ersetzt das bisherige.
 3. Anmeldung testen.
 
 Bereits ausgestellte Tickets bleiben bis zu 10 Stunden gültig und tragen noch
@@ -522,7 +522,7 @@ möglichst außerhalb der Arbeitszeit.
 
 ### Erst prüfen
 
-- **Administration, Windows-Anmeldung, Jetzt testen** nennt in der Regel den genauen
+- **Administration, Anmeldung, Windows-Anmeldung, Jetzt testen** nennt in der Regel den genauen
   Grund.
 - **Systemstatus** zeigt, ob das Keytab geladen ist und ob zu jedem Realm ein
   Verzeichnis gehört.
@@ -656,7 +656,7 @@ jetzt die Kerberos-Anmeldung da.
 So steigst du um:
 
 1. Kerberos einrichten (Schritte 1 bis 6) und testen (Schritt 7).
-2. Unter **Administration, Windows-Anmeldung** den Haken bei **Alten NTLM-Endpunkt weiter
+2. Unter **Administration, Anmeldung, Windows-Anmeldung** den Haken bei **Alten NTLM-Endpunkt weiter
    erlauben** entfernen und speichern.
 3. Prüfen, dass sich Benutzer weiter anmelden. Im Audit-Log sollten
    Windows-Anmeldungen jetzt die Methode `windows_sso_kerberos` haben. Taucht
@@ -681,13 +681,13 @@ meldet.
 
 | Wo | Einstellung | Wirkung |
 |---|---|---|
-| Administration, Windows-Anmeldung | Automatische Windows-Anmeldung aktiv | Gesamtschalter: Schaltet **alle** Verfahren (Kerberos, NTLM, `REMOTE_USER`) und den Button ein oder aus. Steht auch unter Systemeinstellungen, Anmeldung |
-| Administration, Windows-Anmeldung | Button „Mit Windows anmelden“ auf der Anmeldeseite | Button ein/aus (Standard: an) |
-| Administration, Windows-Anmeldung | Windows-Anmeldung nur aus diesen Netzen anbieten | Netze (IPv4/IPv6, CIDR), aus denen die Windows-Anmeldung angeboten wird. Leer: überall |
-| Administration, Windows-Anmeldung | Alten NTLM-Endpunkt weiter erlauben | Veraltetes Verfahren an/aus |
-| Administration, Windows-Anmeldung | Keytab hochladen/entfernen | Schlüssel des Dienstkontos |
-| Administration, Windows-Anmeldung | Einrichtungsanleitung ausblenden/anzeigen | Assistent mit den Schritten |
-| Administration, Verzeichnisse | Kerberos Realm | Ordnet Tickets einem Verzeichnis zu |
+| Administration, Anmeldung, Windows-Anmeldung | Automatische Windows-Anmeldung aktiv | Gesamtschalter: Schaltet **alle** Verfahren (Kerberos, NTLM, `REMOTE_USER`) und den Button ein oder aus. |
+| Administration, Anmeldung, Windows-Anmeldung | Button „Mit Windows anmelden“ auf der Anmeldeseite | Button ein/aus (Standard: an) |
+| Administration, Anmeldung, Windows-Anmeldung | Windows-Anmeldung nur aus diesen Netzen anbieten | Netze (IPv4/IPv6, CIDR), aus denen die Windows-Anmeldung angeboten wird. Leer: überall |
+| Administration, Anmeldung, Windows-Anmeldung | Alten NTLM-Endpunkt weiter erlauben | Veraltetes Verfahren an/aus |
+| Administration, Anmeldung, Windows-Anmeldung | Keytab hochladen/entfernen | Schlüssel des Dienstkontos |
+| Administration, Anmeldung, Windows-Anmeldung | Einrichtungsanleitung ausblenden/anzeigen | Assistent mit den Schritten |
+| Administration, Anmeldung, Verzeichnisse | Kerberos Realm | Ordnet Tickets einem Verzeichnis zu |
 | `.env` | `KERBEROS_KEYTAB` | Pfad zu einer Keytab-Datei (hat Vorrang vor dem Upload) |
 | `.env` | `KERBEROS_CLOCK_SKEW` | Erlaubte Zeitabweichung in Sekunden (Standard 300) |
 | `.env` | `KERBEROS_SERVICE_CLASS` | Dienstklasse im SPN (Standard `HTTP`) |

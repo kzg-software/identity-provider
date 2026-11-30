@@ -23,7 +23,7 @@
 @unless ($mailConfigured)
     <x-alert type="warning">
         Der E-Mail-Versand ist noch nicht eingerichtet. E-Mails bleiben in der Warteschlange, bis unter
-        <a href="{{ route('admin.settings.edit') }}" class="font-medium underline">Systemeinstellungen, E-Mail</a> ein SMTP-Zugang hinterlegt ist.
+        <a href="{{ route('admin.settings.edit') }}" class="font-medium underline">Einstellungen, E-Mail</a> ein SMTP-Zugang hinterlegt ist.
     </x-alert>
 @endunless
 

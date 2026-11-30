@@ -2,7 +2,7 @@
 
 @section('admin-content')
 <x-page-header
-    title="Alle Sitzungen"
+    title="Sitzungen"
     description="Jede aktive Anmeldung über alle Benutzer hinweg. Eine Sitzung zu widerrufen meldet das Gerät sofort ab." />
 
 <x-table :heads="['Benutzer', 'Gerät', 'IP', 'Methode', 'Angemeldet seit', 'Letzte Aktivität', '']">

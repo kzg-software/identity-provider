@@ -29,11 +29,11 @@
 
 @php
     $tones = [
-        'update'    => ['icon' => 'sparkles',     'bg' => 'bg-amber-100',   'fg' => 'text-amber-600',   'badge' => 'amber',  'label' => 'Update verfügbar'],
-        'current'   => ['icon' => 'check-circle', 'bg' => 'bg-emerald-100', 'fg' => 'text-emerald-600', 'badge' => 'green',  'label' => 'Aktuell'],
-        'dev'       => ['icon' => 'bolt',         'bg' => 'bg-blue-100',    'fg' => 'text-blue-600',    'badge' => 'blue',   'label' => 'Entwicklungsversion'],
-        'error'     => ['icon' => 'warning',      'bg' => 'bg-red-100',     'fg' => 'text-red-600',     'badge' => 'red',    'label' => 'Prüfung fehlgeschlagen'],
-        'unchecked' => ['icon' => 'arrow-path',   'bg' => 'bg-gray-100',    'fg' => 'text-gray-500',    'badge' => 'gray',   'label' => 'Noch nicht geprüft'],
+        'update'    => ['badge' => 'amber',  'label' => 'Update verfügbar'],
+        'current'   => ['badge' => 'green',  'label' => 'Aktuell'],
+        'dev'       => ['badge' => 'blue',   'label' => 'Entwicklungsversion'],
+        'error'     => ['badge' => 'red',    'label' => 'Prüfung fehlgeschlagen'],
+        'unchecked' => ['badge' => 'gray',   'label' => 'Noch nicht geprüft'],
     ];
     $t = $tones[$state];
 
@@ -48,7 +48,7 @@
 
 @section('admin-content')
 <x-page-header
-    title="Aktualisierungen"
+    title="Updates"
     description="Zeigt, ob eine neuere Version veröffentlicht wurde, mit Changelog und Anleitung zum Einspielen.">
     <x-slot:actions>
         <form method="POST" action="{{ route('admin.updates.check') }}">
@@ -64,10 +64,6 @@
     {{-- Status --}}
     <x-card>
         <div class="flex items-start gap-4">
-            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full {{ $t['bg'] }} {{ $t['fg'] }}">
-                <x-icon name="{{ $t['icon'] }}" class="h-5 w-5" />
-            </span>
-
             <div class="min-w-0 flex-1 space-y-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <h2 class="text-base font-semibold text-gray-900">{{ $headline }}</h2>

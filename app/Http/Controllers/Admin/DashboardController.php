@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\UserSession;
 use App\Services\ExpiryWarningService;
 use App\Services\UpdateChecker;
+use App\Support\MailSettings;
 use Illuminate\View\View;
 use Throwable;
 
@@ -63,7 +64,34 @@ class DashboardController extends Controller
             }
         }
 
-        return view('admin.dashboard', compact('kpis', 'stats', 'recentLogins', 'warnings'));
+        // Erste Schritte: nur, was für ein frisch eingerichtetes System noch fehlt.
+        $setup = [];
+
+        if (Application::count() === 0) {
+            $setup[] = [
+                'label' => 'Erste Anwendung anlegen',
+                'detail' => 'Ohne Anwendung gibt es nichts, wofür sich Benutzer anmelden können.',
+                'url' => route('admin.applications.create'),
+            ];
+        }
+
+        if (! MailSettings::configured()) {
+            $setup[] = [
+                'label' => 'E-Mail-Versand einrichten',
+                'detail' => 'Nötig für „Passwort vergessen“ und Benachrichtigungen.',
+                'url' => route('admin.settings.edit'),
+            ];
+        }
+
+        if ($stats['directories_connected'] === 0) {
+            $setup[] = [
+                'label' => 'Verzeichnis anbinden (optional)',
+                'detail' => 'Mit Active Directory oder LDAP melden sich Benutzer mit ihrem bestehenden Konto an.',
+                'url' => route('admin.directories.create'),
+            ];
+        }
+
+        return view('admin.dashboard', compact('kpis', 'stats', 'recentLogins', 'warnings', 'setup'));
     }
 
     /**

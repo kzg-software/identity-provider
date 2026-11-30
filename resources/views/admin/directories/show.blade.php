@@ -19,7 +19,7 @@
 </x-page-header>
 
 <div class="mb-4 flex gap-2">
-    <x-badge>{{ $directory->type }}</x-badge>
+    <x-badge>{{ ['active_directory' => 'Active Directory', 'ldap' => 'LDAP'][$directory->type] ?? $directory->type }}</x-badge>
     @if ($directory->is_active)
         <x-badge color="green">aktiv</x-badge>
     @else
