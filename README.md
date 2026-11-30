@@ -343,7 +343,7 @@ ihn an.
 1. Dienstkonto mit AES256 anlegen, SPN registrieren
    (`setspn -S HTTP/auth.firma.local FIRMA\svc-auth`).
 2. Keytab erzeugen
-   (`ktpass /princ HTTP/auth.firma.local@FIRMA.LOCAL /mapuser FIRMA\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab`).
+   (`ktpass /princ svc-auth@FIRMA.LOCAL /mapuser FIRMA\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab`).
 3. Unter **Administration, Kerberos** das Keytab hochladen und am Verzeichnis
    das Feld **Kerberos Realm** (`FIRMA.LOCAL`) setzen.
 4. Server in die Intranetzone der Browser aufnehmen, dann dort **Jetzt testen**.

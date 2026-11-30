@@ -71,7 +71,7 @@ Im Beispiel heißt die Domäne `firma.local`, das System `auth.firma.local`.
 | Dienstkonto | `svc-auth` | Active Directory, Schritt 1 |
 | Kerberos Realm | `FIRMA.LOCAL` (Domäne in **Großbuchstaben**) | `ktpass` und am Verzeichnis, Feld **Kerberos Realm** |
 | SPN | `HTTP/auth.firma.local` | Am Dienstkonto, `setspn`, Schritt 2 |
-| Principal im Keytab | `HTTP/auth.firma.local@FIRMA.LOCAL` | `ktpass /princ`, Schritt 3 |
+| Principal im Keytab | `svc-auth@FIRMA.LOCAL` (Konto, nicht der SPN) | `ktpass /princ`, Schritt 3 |
 | Verschlüsselung | `AES256` (`/crypto AES256-SHA1`) | `ktpass` und am Dienstkonto |
 | Keytab | `auth.keytab` | Administration, Kerberos, Hochladen |
 | Adresse im Browser | `https://auth.firma.local` | Intranetzone bzw. `AuthServerAllowlist` |
@@ -160,27 +160,38 @@ Alle diese Namen funktionieren mit demselben Keytab.
 ## Schritt 3: Keytab erzeugen
 
 Das Keytab ist die Datei mit dem Schlüssel des Dienstkontos. Erzeuge es auf
-einem Domain Controller oder einem Rechner mit `ktpass`:
+einem Domain Controller oder einem Rechner mit `ktpass`. In **PowerShell** alles
+in **einer** Zeile (das `^` zum Umbrechen gibt es nur in der Eingabeaufforderung
+`cmd`):
 
-```bat
-ktpass /princ HTTP/auth.firma.local@FIRMA.LOCAL ^
-       /mapuser FIRMA\svc-auth ^
-       /crypto AES256-SHA1 ^
-       /ptype KRB5_NT_PRINCIPAL ^
-       /pass * ^
-       /out C:\temp\auth.keytab
+```powershell
+mkdir C:\temp -ErrorAction SilentlyContinue
+ktpass /princ svc-auth@FIRMA.LOCAL /mapuser FIRMA\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out C:\temp\auth.keytab
 ```
 
 Die Bestandteile:
 
 | Parameter | Bedeutung |
 |---|---|
-| `/princ HTTP/auth.firma.local@FIRMA.LOCAL` | Der SPN, ein `@` und der **Realm in Großbuchstaben** |
+| `/princ svc-auth@FIRMA.LOCAL` | Der **Kontoname** des Dienstkontos, ein `@` und der **Realm in Großbuchstaben**. Nicht den SPN (`HTTP/…`) eintragen, siehe unten |
 | `/mapuser FIRMA\svc-auth` | Das Dienstkonto aus Schritt 1 (`NETBIOS-DOMÄNE\Konto`) |
 | `/crypto AES256-SHA1` | Schlüsseltyp AES256. Das ist der Typ, den das System und Windows heute verwenden |
 | `/ptype KRB5_NT_PRINCIPAL` | Namenstyp, wie ihn Active Directory erwartet |
 | `/pass *` | Fragt das Kennwort ab. Gib das Kennwort des Dienstkontos ein |
 | `/out` | Zieldatei |
+
+Warum der Kontoname und nicht der SPN? Ein AES-Schlüssel entsteht aus dem
+Kennwort **und einem „Salt“**. Active Directory nimmt für ein Benutzerkonto den
+Realm plus Kontonamen (`FIRMA.LOCALsvc-auth`), `ktpass` den Namen aus `/princ`.
+Gibst du dort `HTTP/auth.firma.local@…` an, versucht `ktpass`, den UPN des Kontos
+auf den SPN umzustellen, damit beides zusammenpasst. Das scheitert in vielen
+Umgebungen (Meldung `Failed to set property 'userPrincipalName' … 0x13`), und
+dann passt der Schlüssel im Keytab nicht zu dem, mit dem der Domain Controller
+die Tickets verschlüsselt (Fehler „Kein Schlüssel im Keytab passt zum Ticket“).
+Mit dem Kontonamen stimmt der Salt immer. Der SPN bleibt dabei über `setspn`
+(Schritt 2) am Konto, und das System probiert ohnehin alle Schlüssel im Keytab
+durch, der Name im Keytab ist ihm egal. Für Apache/`mod_auth_gssapi` gilt das
+nicht, dort muss der Principal der SPN sein.
 
 Wichtig:
 
@@ -188,19 +199,20 @@ Wichtig:
   erhöht die Schlüsselversion. Gib deshalb genau das Kennwort aus Schritt 1 ein
   oder merke dir das neue. Läuft das System bereits mit einem älteren Keytab,
   gilt der alte Schlüssel ab diesem Moment nicht mehr.
-- **Prüfe danach den UPN** des Dienstkontos. `ktpass` kann ihn überschreiben.
-  Bei einem Dienstkonto ist das harmlos, ein geänderter UPN lässt sich aber
-  zurücksetzen:
+- **`ktpass` gibt den Schlüssel im Klartext in der Konsole aus** (die lange
+  Hex-Zeile `keylength 32 (0x…)`). Teile diese Ausgabe nicht, kopiere sie nicht
+  in Tickets oder Chats. Ist sie versehentlich offengelegt worden, erzeuge das
+  Keytab mit einem neuen Kennwort neu.
+- **Prüfe danach den UPN** des Dienstkontos. Er sollte unverändert
+  `svc-auth@firma.local` sein:
 
   ```powershell
   Get-ADUser svc-auth -Properties UserPrincipalName, ServicePrincipalNames |
       Select-Object UserPrincipalName, ServicePrincipalNames
-  Set-ADUser svc-auth -UserPrincipalName "svc-auth@firma.local"
   ```
 - **Die Datei ist so geheim wie das Kennwort.** Übertrage sie nur verschlüsselt
   (z. B. direkt in die Administration hochladen) und lösche sie danach vom
   Domain Controller.
-
 Das System unterstützt Keytabs mit den Schlüsseltypen AES256, AES128 und
 (veraltet) RC4. DES wird ignoriert.
 
@@ -441,7 +453,7 @@ möglichst außerhalb der Arbeitszeit.
 |---|---|---|
 | „Der Browser hat kein Kerberos-Ticket geschickt“ (Test) | Server nicht in Intranetzone, Name passt nicht zum SPN, Rechner nicht in der Domäne oder kein Zugriff auf den Domain Controller | Schritt 6; Adresse **mit dem Namen aus dem SPN** aufrufen, nicht per IP; `klist get HTTP/…` prüfen |
 | „Der Browser hat nur NTLM geschickt“ / „bietet kein Kerberos an“ | Der Browser konnte kein Ticket für den SPN bekommen und fällt auf NTLM zurück | SPN fehlt oder ist doppelt (`setspn -Q`, `setspn -X`); DNS-Name stimmt nicht |
-| „Kein Schlüssel im Keytab passt zum Ticket“ | Kennwort des Dienstkontos geändert, Keytab veraltet; SPN hängt an einem anderen Konto als dem im Keytab | Keytab neu erzeugen und hochladen; `setspn -Q` prüfen |
+| „Kein Schlüssel im Keytab passt zum Ticket“ | Kennwort des Dienstkontos geändert, Keytab veraltet; SPN hängt an einem anderen Konto als dem im Keytab; **Salt passt nicht**, weil das Keytab mit `/princ HTTP/…` erzeugt wurde und `ktpass` den UPN nicht setzen durfte | Keytab mit `/princ svc-auth@REALM` neu erzeugen (Schritt 3) und hochladen; `klist purge` am Client; `setspn -Q` prüfen |
 | „Das Ticket … ist mit RC4-HMAC verschlüsselt, aber das Keytab enthält keinen Schlüssel dieses Typs“ | Dienstkonto stellt noch RC4 aus, das Keytab hat nur AES | `KerberosEncryptionType AES256` am Konto setzen (Schritt 1), danach Kennwort einmal neu setzen bzw. Keytab neu erzeugen |
 | „Das Ticket … ist mit AES256 verschlüsselt, aber das Keytab enthält keinen Schlüssel dieses Typs“ | Das Keytab wurde nur mit RC4 erzeugt | Mit `/crypto AES256-SHA1` neu erzeugen |
 | „Die Uhrzeit des Clients weicht um … Sekunden ab“ | Zeit stimmt nicht | NTP bzw. Domänenzeit; erlaubt sind 300 Sekunden |

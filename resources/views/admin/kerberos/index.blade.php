@@ -127,7 +127,7 @@
         <x-dl :rows="[
             'Dienstkonto in Active Directory' => 'Ein eigenes Konto, z. B. svc-auth, mit aktiviertem AES256 (Kontooption „Dieses Konto unterstützt Kerberos-AES-256-Bit-Verschlüsselung“)',
             'SPN (am Dienstkonto)' => 'HTTP/'.$host,
-            'Keytab erzeugen (auf einem Domain Controller)' => 'ktpass /princ HTTP/'.$host.'@REALM /mapuser DOMAIN\\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab',
+            'Keytab erzeugen (auf einem Domain Controller)' => 'ktpass /princ svc-auth@REALM /mapuser DOMAIN\\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab',
             'Kerberos Realm am Verzeichnis' => 'Der Domainname in Großbuchstaben, z. B. FIRMA.LOCAL',
             'Adresse im Browser' => 'https://'.$host.' (genau dieser Name, keine IP-Adresse)',
             'Browser' => 'Seite zur lokalen Intranetzone hinzufügen oder per Richtlinie „AuthServerAllowlist“ freigeben',

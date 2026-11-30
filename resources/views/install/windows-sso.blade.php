@@ -23,7 +23,7 @@
                 <li>SPN registrieren: <code class="bg-gray-100 px-1 rounded">setspn -S HTTP/auth.domain.local DOMAIN\svc-auth</code></li>
                 <li>Keytab erzeugen:</li>
             </ol>
-            <pre class="bg-gray-100 p-2 rounded text-xs overflow-x-auto">ktpass /princ HTTP/auth.domain.local@DOMAIN.LOCAL /mapuser DOMAIN\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab</pre>
+            <pre class="bg-gray-100 p-2 rounded text-xs overflow-x-auto">ktpass /princ svc-auth@DOMAIN.LOCAL /mapuser DOMAIN\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab</pre>
             <ol class="list-decimal pl-5 space-y-1" start="4">
                 <li>Unter Administration, Kerberos das Keytab hochladen.</li>
                 <li>Am Verzeichnis das Feld <strong>Kerberos Realm</strong> setzen (<code class="bg-gray-100 px-1 rounded">DOMAIN.LOCAL</code>, Großbuchstaben).</li>
