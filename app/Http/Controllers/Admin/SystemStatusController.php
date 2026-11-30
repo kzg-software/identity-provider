@@ -80,7 +80,7 @@ class SystemStatusController extends Controller
         if ($loaded['keytab'] === null) {
             // Ohne Keytab ist Kerberos schlicht nicht eingerichtet (optional).
             return $loaded['source'] === null
-                ? ['label' => $label, 'status' => 'ok', 'detail' => 'Nicht eingerichtet (optional). Anleitung: docs/KERBEROS.md, Administration, Kerberos.']
+                ? ['label' => $label, 'status' => 'ok', 'detail' => 'Nicht eingerichtet (optional). Anleitung: docs/KERBEROS.md, Administration, Windows-Anmeldung.']
                 : ['label' => $label, 'status' => 'fail', 'detail' => $loaded['error']];
         }
 
@@ -115,7 +115,7 @@ class SystemStatusController extends Controller
             'label' => $label,
             'status' => 'warn',
             'detail' => app(KerberosService::class)->isConfigured()
-                ? 'Veraltet und unsicher: prüft den Windows-Namen nicht gegen den Domain Controller. Kerberos läuft, der Endpunkt kann unter Administration, Kerberos abgeschaltet werden.'
+                ? 'Veraltet und unsicher: prüft den Windows-Namen nicht gegen den Domain Controller. Kerberos läuft, der Endpunkt kann unter Administration, Windows-Anmeldung abgeschaltet werden.'
                 : 'Veraltet und unsicher: prüft den Windows-Namen nicht gegen den Domain Controller und wird in einer späteren Version entfernt. Auf Kerberos umstellen (docs/KERBEROS.md).',
         ];
     }

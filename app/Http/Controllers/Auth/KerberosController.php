@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Auth\Kerberos\KerberosException;
 use App\Auth\Kerberos\KerberosService;
+use App\Auth\WindowsSso;
 use App\Auth\WindowsSsoLogin;
 use App\Directory\DirectoryResolver;
 use App\Http\Controllers\Controller;
@@ -47,7 +48,9 @@ class KerberosController extends Controller
             return response()->json(['error' => 'not_configured'], 503);
         }
 
-        if ($request->cookie('auth_manual') === '1') {
+        // Die Sperre nach manueller Abmeldung verhindert nur stilles Wiederanmelden,
+        // nicht den Klick auf „Mit Windows anmelden“.
+        if ($request->cookie('auth_manual') === '1' && ! WindowsSso::isExplicit($request)) {
             return response()->json(['error' => 'manual_logout'], 401);
         }
 

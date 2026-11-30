@@ -394,6 +394,70 @@ class KerberosLoginTest extends TestCase
     }
 
     // ---------------------------------------------------------------
+    // Button "Mit Windows anmelden"
+    // ---------------------------------------------------------------
+
+    public function test_login_page_offers_a_windows_button(): void
+    {
+        $this->get(route('login'))->assertOk()->assertSee('Mit Windows anmelden')->assertSee('windowsLoginWrap', false);
+    }
+
+    public function test_windows_button_is_also_there_in_manual_mode_but_without_the_silent_attempt(): void
+    {
+        $html = $this->get(route('login', ['manual' => 1]))->getContent();
+
+        $this->assertStringContainsString('Mit Windows anmelden', $html);
+        $this->assertStringNotContainsString('run(false', $html);
+        $this->assertStringContainsString('showButton();', $html);
+    }
+
+    public function test_windows_button_is_hidden_when_windows_login_is_off(): void
+    {
+        SystemSetting::set('windows_sso_enabled', '0');
+
+        $this->get(route('login'))->assertOk()->assertDontSee('Mit Windows anmelden');
+    }
+
+    public function test_windows_button_can_be_turned_off_separately(): void
+    {
+        SystemSetting::set('windows_login_button_enabled', '0');
+
+        $this->get(route('login'))->assertOk()->assertDontSee('Mit Windows anmelden');
+    }
+
+    public function test_windows_button_is_hidden_when_no_way_is_set_up(): void
+    {
+        app(KerberosService::class)->removeUploaded();
+        SystemSetting::set('ntlm_legacy_enabled', '0');
+
+        $this->get(route('login'))->assertOk()->assertDontSee('Mit Windows anmelden');
+    }
+
+    public function test_explicit_click_works_despite_the_manual_logout_lock(): void
+    {
+        $this->emulateWithUser($this->makeDirectory());
+
+        // Ohne "explicit" bleibt die Sperre bestehen ...
+        $this->withCookie('auth_manual', '1')->get(route('auth.kerberos'), $this->negotiate())
+            ->assertStatus(401)->assertJson(['error' => 'manual_logout']);
+        $this->assertGuest();
+
+        // ... mit dem Klick auf den Button nicht.
+        $this->withCookie('auth_manual', '1')->get(route('auth.kerberos', ['explicit' => 1]), $this->negotiate())
+            ->assertOk()->assertJson(['success' => true]);
+        $this->assertAuthenticated();
+    }
+
+    public function test_explicit_click_still_respects_the_switch_for_windows_login(): void
+    {
+        SystemSetting::set('windows_sso_enabled', '0');
+
+        $this->withCookie('auth_manual', '1')->get(route('auth.kerberos', ['explicit' => 1]), $this->negotiate())
+            ->assertStatus(403);
+        $this->assertGuest();
+    }
+
+    // ---------------------------------------------------------------
     // Veralteter NTLM-Endpunkt
     // ---------------------------------------------------------------
 

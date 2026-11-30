@@ -1,33 +1,243 @@
 @extends('layouts.admin')
 
+@php
+    $allRealmsMatched = $configured && ! collect($realms)->contains(null);
+    $tested = $setup['probeOkAt'] !== null;
+    $host = $setup['host'];
+
+    // Der Einrichtungsassistent. Die Befehle sind mit den Werten dieses Systems vorbelegt.
+    $steps = [
+        [
+            'title' => 'Dienstkonto anlegen',
+            'text' => 'Ein eigenes Konto nur für dieses System, ohne besondere Rechte. Auf einem Domain Controller in PowerShell. Das Kennwort sollte lang und zufällig sein (mindestens 25 Zeichen), du brauchst es in Schritt 3.',
+            'code' => 'New-ADUser -Name "svc-auth" -SamAccountName "svc-auth" -UserPrincipalName "svc-auth@'.$setup['domain'].'" -AccountPassword (Read-Host -AsSecureString "Kennwort für svc-auth") -Enabled $true -PasswordNeverExpires $true -CannotChangePassword $true -KerberosEncryptionType AES128,AES256',
+            'note' => 'Lehnt Windows das Kennwort ab, legt es das Konto trotzdem an (deaktiviert, ohne Kennwort). Dann nicht neu anlegen, sondern fertigstellen: Set-ADAccountPassword -Identity svc-auth -Reset und Set-ADUser svc-auth -Enabled $true.',
+            'done' => $configured,
+        ],
+        [
+            'title' => 'SPN registrieren',
+            'text' => 'Der SPN sagt dem Domain Controller, welches Konto diesen Server betreibt. Er muss genau dem Namen entsprechen, den Benutzer im Browser aufrufen, und darf nur an einem Konto hängen.',
+            'code' => 'setspn -S HTTP/'.$host.' '.$setup['netbios'].'\\svc-auth'."\n".'setspn -Q HTTP/'.$host,
+            'note' => 'Meldet setspn „Doppelter SPN“, hängt er schon an einem anderen Konto. Dort entfernen (setspn -D) oder dieses Konto weiterverwenden.',
+            'done' => $configured,
+        ],
+        [
+            'title' => 'Keytab erzeugen',
+            'text' => 'Die Datei mit dem Schlüssel des Dienstkontos. In PowerShell auf dem Domain Controller, beide Zeilen einzeln ausführen. Bei „Type the password“ dasselbe Kennwort wie in Schritt 1 eingeben.',
+            'code' => 'mkdir C:\\temp -ErrorAction SilentlyContinue'."\n".'ktpass /princ svc-auth@'.$setup['realm'].' /mapuser '.$setup['netbios'].'\\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out C:\\temp\\auth.keytab',
+            'note' => 'ktpass gibt den Schlüssel im Klartext in der Konsole aus. Diese Ausgabe nicht weitergeben. Die Datei ist so geheim wie ein Kennwort und gehört nach dem Hochladen gelöscht.',
+            'done' => $configured,
+        ],
+        [
+            'title' => 'Keytab hochladen',
+            'text' => 'Weiter unten bei „Keytab“ die Datei auswählen und hochladen. Sie wird verschlüsselt gespeichert.',
+            'link' => ['#keytab', 'Zum Keytab'],
+            'done' => $configured,
+        ],
+        [
+            'title' => 'Kerberos Realm am Verzeichnis eintragen',
+            'text' => 'Jede Anmeldung wird über den Realm im Ticket einem Verzeichnis zugeordnet. Trage am Verzeichnis im Feld „Kerberos Realm“ ein: '.$setup['realm'].' (Großbuchstaben).',
+            'link' => [route('admin.directories.index'), 'Zu den Verzeichnissen'],
+            'done' => $allRealmsMatched,
+        ],
+        [
+            'title' => 'Browser vorbereiten',
+            'text' => 'Der Server muss bei den Clients zur Zone „Lokales Intranet“ gehören (Gruppenrichtlinie „Liste der Site-zu-Zonen-Zuweisungen“, Wert https://'.$host.', Zone 1). Auf einem Client prüfen, ob Windows ein Ticket ausstellt:',
+            'code' => 'klist purge'."\n".'klist get HTTP/'.$host,
+            'note' => 'Kommt bei klist ein Fehler, liegt es am SPN oder am DNS-Namen (muss ein A-Eintrag sein, kein CNAME). Den Server immer mit genau diesem Namen aufrufen, nicht per IP.',
+            'done' => $tested,
+        ],
+        [
+            'title' => 'Testen',
+            'text' => 'Weiter unten auf „Jetzt testen“ klicken. Das System zeigt, wen es erkennt. Danach auf der Anmeldeseite prüfen, ob die automatische Anmeldung klappt.',
+            'link' => ['#test', 'Zum Test'],
+            'done' => $tested,
+        ],
+    ];
+    $stepsDone = collect($steps)->where('done', true)->count();
+@endphp
+
 @section('admin-content')
 <x-page-header
-    title="Kerberos-Anmeldung"
-    description="Windows-Benutzer melden sich im Firmennetz ohne Passwort an. Das System prüft das Kerberos-Ticket des Browsers selbst, ein Webserver-Modul (IIS, Apache) ist nicht nötig." />
-
-@if (! $ssoEnabled)
-    <x-alert type="warning">
-        Die automatische Windows-Anmeldung ist in den
-        <a href="{{ route('admin.settings.edit') }}" class="font-medium underline">Systemeinstellungen</a> ausgeschaltet.
-        Kerberos wird so lange nicht benutzt.
-    </x-alert>
-@endif
+    title="Windows-Anmeldung"
+    description="Windows-Benutzer melden sich im Firmennetz ohne Passwort an. Hier siehst du alle Verfahren, richtest Kerberos ein und testest es." />
 
 @if ($error && $source)
     <x-alert type="danger">{{ $error }}</x-alert>
-@elseif ($configured)
-    <x-alert type="success">Kerberos ist eingerichtet. Mit dem Test unten siehst du, ob dein Browser sich damit ausweisen kann.</x-alert>
-@else
-    <x-alert type="info">Kerberos ist noch nicht eingerichtet. Lade unten ein Keytab hoch. Die Anleitung steht in <code>docs/KERBEROS.md</code>.</x-alert>
 @endif
 
 <div class="space-y-6">
 
+    {{-- Verfahren im Überblick --}}
+    <x-card title="Verfahren im Überblick" icon="shield-check"
+            description="Es gibt zwei Wege, Windows-Benutzer anzumelden. Der alte NTLM-Weg läuft noch mit und wird entfernt.">
+        <x-table :heads="['Verfahren', 'Zustand', 'Was es macht']">
+            <tbody class="divide-y divide-gray-100">
+                <tr>
+                    <td class="px-4 py-3 align-top">
+                        <div class="font-medium text-gray-900">1. Kerberos</div>
+                        <x-badge color="green" class="mt-1">empfohlen</x-badge>
+                    </td>
+                    <td class="px-4 py-3 align-top">
+                        @if ($error && $source)
+                            <x-badge color="red">Fehler</x-badge>
+                        @elseif ($configured)
+                            <x-badge color="green">eingerichtet</x-badge>
+                        @else
+                            <x-badge>nicht eingerichtet</x-badge>
+                        @endif
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-600">
+                        Das System prüft das Ticket des Browsers selbst. Braucht ein Dienstkonto, einen SPN und ein Keytab,
+                        aber kein Webserver-Modul. Anleitung unten und in <code>docs/KERBEROS.md</code>.
+                    </td>
+                </tr>
+                <tr>
+                    <td class="px-4 py-3 align-top">
+                        <div class="font-medium text-gray-900">2. Webserver</div>
+                        <span class="text-xs text-gray-500">IIS oder Apache</span>
+                    </td>
+                    <td class="px-4 py-3 align-top">
+                        @if ($webserverUser)
+                            <x-badge color="green">erkannt</x-badge>
+                        @else
+                            <x-badge>nicht erkannt</x-badge>
+                        @endif
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-600">
+                        Der Webserver prüft das Ticket und meldet den Benutzer als <code>REMOTE_USER</code>. Wird automatisch
+                        genutzt, wenn er einen Benutzer liefert, und hat dann Vorrang. Nötig nur, wenn du Kerberos nicht
+                        direkt im System laufen lassen willst (<code>docs/KERBEROS.md</code>, Abschnitt „Alternative: Webserver“).
+                        @if ($webserverUser)
+                            Für diese Seite meldet der Webserver: <code>{{ $webserverUser }}</code>.
+                        @endif
+                    </td>
+                </tr>
+                <tr>
+                    <td class="px-4 py-3 align-top">
+                        <div class="font-medium text-gray-900">NTLM</div>
+                        <x-badge color="amber" class="mt-1">veraltet</x-badge>
+                    </td>
+                    <td class="px-4 py-3 align-top">
+                        @if ($ntlmEnabled)
+                            <x-badge color="amber">an</x-badge>
+                        @else
+                            <x-badge color="green">aus</x-badge>
+                        @endif
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-600">
+                        Der alte Endpunkt <code>/auth/negotiate</code> prüft den gemeldeten Namen nicht gegen den Domain Controller.
+                        Ein Angreifer im Netz kann sich damit als beliebiger Benutzer ausgeben. Schalte ihn ab, sobald Kerberos läuft.
+                        Er wird in einer späteren Version entfernt.
+                    </td>
+                </tr>
+            </tbody>
+        </x-table>
+
+        <form method="POST" action="{{ route('admin.kerberos.settings') }}" class="mt-5 space-y-4 border-t border-gray-100 pt-5">
+            @csrf
+            @method('PUT')
+
+            <label class="flex cursor-pointer items-start gap-3">
+                <input type="hidden" name="windows_sso_enabled" value="0">
+                <x-checkbox name="windows_sso_enabled" value="1" class="mt-0.5" :checked="$ssoEnabled" />
+                <span>
+                    <span class="text-sm font-medium text-gray-900">Automatische Windows-Anmeldung aktiv</span>
+                    <span class="mt-1 block text-xs leading-relaxed text-gray-500">
+                        Gesamtschalter für alle Verfahren. Ist er aus, erscheint für alle die normale Anmeldeseite
+                        und es gibt auch keinen Windows-Button.
+                    </span>
+                </span>
+            </label>
+
+            <label class="flex cursor-pointer items-start gap-3">
+                <input type="hidden" name="windows_login_button_enabled" value="0">
+                <x-checkbox name="windows_login_button_enabled" value="1" class="mt-0.5" :checked="$buttonEnabled" />
+                <span>
+                    <span class="text-sm font-medium text-gray-900">Button „Mit Windows anmelden“ auf der Anmeldeseite</span>
+                    <span class="mt-1 block text-xs leading-relaxed text-gray-500">
+                        Erscheint, wenn die automatische Anmeldung nicht klappt oder man sich gerade abgemeldet hat.
+                        Ein Klick versucht die Windows-Anmeldung erneut. Nur sichtbar, wenn die Windows-Anmeldung aktiv ist
+                        und ein Verfahren bereitsteht.
+                    </span>
+                </span>
+            </label>
+
+            <label class="flex cursor-pointer items-start gap-3">
+                <input type="hidden" name="ntlm_legacy_enabled" value="0">
+                <x-checkbox name="ntlm_legacy_enabled" value="1" class="mt-0.5" :checked="$ntlmEnabled" />
+                <span>
+                    <span class="text-sm font-medium text-gray-900">Alten NTLM-Endpunkt weiter erlauben <x-badge color="amber">veraltet</x-badge></span>
+                    <span class="mt-1 block text-xs leading-relaxed text-gray-500">
+                        Anmeldungen darüber stehen im Audit-Log mit der Methode <code>windows_sso_ntlm</code>.
+                    </span>
+                </span>
+            </label>
+
+            <x-button type="submit" size="sm">Speichern</x-button>
+        </form>
+    </x-card>
+
+    {{-- Einrichtungsassistent --}}
+    @if ($introHidden)
+        <div class="flex items-center justify-between rounded-md border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600">
+            <span>Die Einrichtungsanleitung ist ausgeblendet.</span>
+            <form method="POST" action="{{ route('admin.kerberos.intro') }}">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="hidden" value="0">
+                <x-button type="submit" variant="secondary" size="sm">Einrichtungsanleitung anzeigen</x-button>
+            </form>
+        </div>
+    @else
+        <x-card title="Kerberos einrichten" icon="info"
+                description="In {{ count($steps) }} Schritten zur Anmeldung ohne Passwort. Die Befehle sind mit den Werten dieses Systems vorbelegt. Erledigte Schritte erkennt das System selbst ({{ $stepsDone }} von {{ count($steps) }})."
+                id="einrichtung">
+            <ol class="space-y-5">
+                @foreach ($steps as $i => $step)
+                    <li class="flex gap-3">
+                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold
+                                     {{ $step['done'] ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600' }}">
+                            @if ($step['done'])
+                                <x-icon name="check" class="h-3.5 w-3.5" />
+                            @else
+                                {{ $i + 1 }}
+                            @endif
+                        </span>
+                        <div class="min-w-0 flex-1 space-y-2">
+                            <h4 class="text-sm font-semibold text-gray-900">{{ $step['title'] }}</h4>
+                            <p class="text-sm text-gray-600">{{ $step['text'] }}</p>
+                            @isset($step['code'])
+                                <x-copy-code :code="$step['code']" />
+                            @endisset
+                            @isset($step['note'])
+                                <p class="text-xs text-gray-500">{{ $step['note'] }}</p>
+                            @endisset
+                            @isset($step['link'])
+                                <a href="{{ $step['link'][0] }}" class="text-sm font-medium text-laravel-600 underline">{{ $step['link'][1] }}</a>
+                            @endisset
+                        </div>
+                    </li>
+                @endforeach
+            </ol>
+
+            <div class="mt-6 flex items-center justify-between border-t border-gray-100 pt-4 text-xs text-gray-500">
+                <span>Mehr dazu, auch Fehlersuche: <code>docs/KERBEROS.md</code></span>
+                <form method="POST" action="{{ route('admin.kerberos.intro') }}">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="hidden" value="1">
+                    <x-button type="submit" variant="secondary" size="sm">Ausblenden</x-button>
+                </form>
+            </div>
+        </x-card>
+    @endif
+
     {{-- Keytab --}}
-    <x-card title="Keytab" icon="key"
+    <x-card title="Keytab" icon="key" id="keytab"
             description="Die Datei mit dem Schlüssel des Dienstkontos. Damit entschlüsselt das System die Tickets der Browser. Sie wird verschlüsselt gespeichert und nie wieder angezeigt.">
         @if ($summary !== [])
-            <x-table :heads="['Dienst (SPN) und Realm', 'Verschlüsselung', 'Version', 'Verzeichnis']">
+            <x-table :heads="['Konto oder Dienst und Realm', 'Verschlüsselung', 'Version', 'Verzeichnis']">
                 <tbody class="divide-y divide-gray-100">
                     @foreach ($summary as $row)
                         <tr>
@@ -92,7 +302,7 @@
     </x-card>
 
     {{-- Test --}}
-    <x-card title="Anmeldung testen" icon="check"
+    <x-card title="Anmeldung testen" icon="check" id="test"
             description="Dein Browser schickt sein Ticket, das System sagt, wen es erkennt. Du wirst dabei nicht neu angemeldet.">
         <div x-data="kerberosProbe()">
             <x-button type="button" x-bind:disabled="running" @click="run()">
@@ -118,51 +328,11 @@
                     </div>
                 </template>
             </div>
+
+            @if ($okAt = $setup['probeOkAt'])
+                <p class="mt-3 text-xs text-gray-500">Letzter erfolgreicher Test: {{ $okAt->timezone(config('app.timezone'))->format('d.m.Y H:i') }}</p>
+            @endif
         </div>
-    </x-card>
-
-    {{-- Was eintragen --}}
-    <x-card title="Das brauchst du" icon="info"
-            description="Kurzfassung der Einrichtung. Die vollständige Anleitung mit allen Befehlen steht in docs/KERBEROS.md.">
-        <x-dl :rows="[
-            'Dienstkonto in Active Directory' => 'Ein eigenes Konto, z. B. svc-auth, mit aktiviertem AES256 (Kontooption „Dieses Konto unterstützt Kerberos-AES-256-Bit-Verschlüsselung“)',
-            'SPN (am Dienstkonto)' => 'HTTP/'.$host,
-            'Keytab erzeugen (auf einem Domain Controller)' => 'ktpass /princ svc-auth@REALM /mapuser DOMAIN\\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab',
-            'Kerberos Realm am Verzeichnis' => 'Der Domainname in Großbuchstaben, z. B. FIRMA.LOCAL',
-            'Adresse im Browser' => 'https://'.$host.' (genau dieser Name, keine IP-Adresse)',
-            'Browser' => 'Seite zur lokalen Intranetzone hinzufügen oder per Richtlinie „AuthServerAllowlist“ freigeben',
-        ]" />
-        @if ($directories->isNotEmpty())
-            <p class="mt-3 text-xs text-gray-500">
-                Aktive Verzeichnisse und ihr Realm:
-                @foreach ($directories as $directory)
-                    <a href="{{ route('admin.directories.edit', $directory) }}" class="underline">{{ $directory->name }}</a>
-                    ({{ $directory->kerberos_realm ?: ($directory->realm ?: ($directory->domain ?: 'kein Realm')) }}){{ ! $loop->last ? ',' : '' }}
-                @endforeach
-            </p>
-        @endif
-    </x-card>
-
-    {{-- Veraltet --}}
-    <x-card title="Veraltet: NTLM-Endpunkt" icon="shield-check"
-            description="Das alte Verfahren (/auth/negotiate) prüft den gemeldeten Windows-Namen nicht gegen den Domain Controller. Es wird in einer späteren Version abgeschaltet.">
-        <form method="POST" action="{{ route('admin.kerberos.legacy') }}" class="space-y-3">
-            @csrf
-            @method('PUT')
-            <label class="flex cursor-pointer items-start gap-3">
-                <input type="hidden" name="ntlm_legacy_enabled" value="0">
-                <x-checkbox name="ntlm_legacy_enabled" value="1" class="mt-0.5" :checked="$ntlmEnabled" />
-                <span>
-                    <span class="text-sm font-medium text-gray-900">Alten NTLM-Endpunkt weiter erlauben</span>
-                    <span class="mt-1 block text-xs leading-relaxed text-gray-500">
-                        Ein Angreifer im Netz kann sich mit diesem Verfahren als beliebiger Benutzer ausgeben.
-                        Schalte es ab, sobald Kerberos läuft. Danach erscheint bei Problemen einfach die normale Anmeldeseite.
-                        Anmeldungen darüber stehen im Audit-Log mit der Methode <code>windows_sso_ntlm</code>.
-                    </span>
-                </span>
-            </label>
-            <x-button type="submit" variant="secondary" size="sm">Speichern</x-button>
-        </form>
     </x-card>
 </div>
 

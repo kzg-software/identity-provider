@@ -100,7 +100,7 @@ tail -f /var/log/nginx/error.log
 
 Die Anwendung prüft Kerberos Tickets selbst, nginx braucht dafür kein Modul. Sie
 brauchen ein Dienstkonto, einen SPN und ein Keytab, das Sie in der Administration
-unter **Kerberos** hochladen. Die vollständige Anleitung steht in
+unter **Windows-Anmeldung** hochladen. Die vollständige Anleitung steht in
 [`docs/KERBEROS.md`](../docs/KERBEROS.md). Das vom Skript erzeugte nginx Vhost
 erlaubt bereits die großen Header, die Kerberos Tickets brauchen
 (`large_client_header_buffers 8 32k;`).
@@ -111,4 +111,4 @@ durchreichen und dieselben großen Header erlauben.
 Der alte Endpunkt `/auth/negotiate` (NTLM) ist veraltet. Er prüft nur den vom
 Browser gemeldeten Benutzernamen, nicht dessen Echtheit gegen den Domain
 Controller, und wird in einer späteren Version entfernt. Er lässt sich unter
-**Administration, Kerberos** abschalten.
+**Administration, Windows-Anmeldung** abschalten.

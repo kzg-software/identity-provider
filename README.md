@@ -344,7 +344,7 @@ ihn an.
    (`setspn -S HTTP/auth.firma.local FIRMA\svc-auth`).
 2. Keytab erzeugen
    (`ktpass /princ svc-auth@FIRMA.LOCAL /mapuser FIRMA\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab`).
-3. Unter **Administration, Kerberos** das Keytab hochladen und am Verzeichnis
+3. Unter **Administration, Windows-Anmeldung** das Keytab hochladen und am Verzeichnis
    das Feld **Kerberos Realm** (`FIRMA.LOCAL`) setzen.
 4. Server in die Intranetzone der Browser aufnehmen, dann dort **Jetzt testen**.
 
@@ -353,7 +353,7 @@ Fehlersuche steht in [docs/KERBEROS.md](docs/KERBEROS.md).
 
 Der alte Endpunkt `/auth/negotiate` (NTLM) ist **veraltet** und wird in einer
 späteren Version abgeschaltet. Er prüft den gemeldeten Namen nicht gegen den
-Domain Controller. Er lässt sich unter **Administration, Kerberos** abschalten.
+Domain Controller. Er lässt sich unter **Administration, Windows-Anmeldung** abschalten.
 Webserver, die `REMOTE_USER` setzen (IIS, Apache), funktionieren weiterhin.
 
 ## Betrieb

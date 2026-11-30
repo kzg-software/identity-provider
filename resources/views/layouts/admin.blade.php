@@ -17,7 +17,7 @@
             ['route' => 'admin.directories.index', 'match' => 'admin.directories.*', 'label' => 'Verzeichnisse', 'icon' => 'server'],
             ['route' => 'admin.group-role-mappings.index', 'match' => 'admin.group-role-mappings.*', 'label' => 'Rollen-Mapping', 'icon' => 'signpost'],
             ['route' => 'admin.workflows.index', 'match' => 'admin.workflows.*', 'label' => 'Workflows', 'icon' => 'arrow-path'],
-            ['route' => 'admin.kerberos.index', 'match' => 'admin.kerberos.*', 'label' => 'Kerberos', 'icon' => 'shield-check'],
+            ['route' => 'admin.kerberos.index', 'match' => 'admin.kerberos.*', 'label' => 'Windows-Anmeldung', 'icon' => 'shield-check'],
         ]],
         ['label' => 'Anwendungen', 'items' => [
             ['route' => 'admin.applications.index', 'match' => 'admin.applications.*', 'label' => 'Anwendungen', 'icon' => 'building'],

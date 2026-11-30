@@ -19,7 +19,7 @@ class AuditEventLabels
         'login.windows_sso' => 'Anmeldung über Windows',
         'kerberos.keytab_uploaded' => 'Kerberos-Keytab hochgeladen',
         'kerberos.keytab_removed' => 'Kerberos-Keytab entfernt',
-        'kerberos.ntlm_legacy_changed' => 'Veralteten NTLM-Endpunkt umgeschaltet',
+        'kerberos.settings_changed' => 'Einstellungen der Windows-Anmeldung geändert',
         'logout' => 'Abmeldung',
         'security.new_device' => 'Anmeldung von neuem Gerät',
         'oauth.token.refresh_denied' => 'Token-Erneuerung abgelehnt',

@@ -9,8 +9,15 @@ unproblematisch.
 Diese Anleitung führt von null bis zur funktionierenden Anmeldung. Wer es eilig
 hat, findet die Kurzfassung unter [Alle Werte auf einen Blick](#alle-werte-auf-einen-blick).
 
+Dieselben Schritte führt auch die Verwaltung unter **Administration,
+Windows-Anmeldung** vor, mit den Befehlen bereits auf diesen Server abgestimmt
+und zum Kopieren. Erledigte Schritte hakt sie selbst ab, und die Anleitung lässt
+sich ausblenden und mit **Einrichtungsanleitung anzeigen** wieder einblenden.
+Dort stehen auch alle Verfahren der Windows-Anmeldung nebeneinander.
+
 ## Inhalt
 
+- [Zwei Wege, ein Schalter](#zwei-wege-ein-schalter)
 - [So funktioniert es](#so-funktioniert-es)
 - [Voraussetzungen](#voraussetzungen)
 - [Alle Werte auf einen Blick](#alle-werte-auf-einen-blick)
@@ -21,14 +28,32 @@ hat, findet die Kurzfassung unter [Alle Werte auf einen Blick](#alle-werte-auf-e
 - [Schritt 5: Kerberos Realm am Verzeichnis eintragen](#schritt-5-kerberos-realm-am-verzeichnis-eintragen)
 - [Schritt 6: Browser vorbereiten](#schritt-6-browser-vorbereiten)
 - [Schritt 7: Testen](#schritt-7-testen)
+- [Button „Mit Windows anmelden“](#button-mit-windows-anmelden)
 - [Reverse Proxy und nginx](#reverse-proxy-und-nginx)
 - [Wie Benutzer zugeordnet werden](#wie-benutzer-zugeordnet-werden)
 - [Keytab erneuern (Kennwortwechsel)](#keytab-erneuern-kennwortwechsel)
 - [Fehlersuche](#fehlersuche)
 - [Sicherheit](#sicherheit)
+- [Alternative: Webserver (IIS, Apache)](#alternative-webserver-iis-apache)
 - [Umstieg vom alten NTLM-Endpunkt](#umstieg-vom-alten-ntlm-endpunkt)
 - [Einstellungen im Überblick](#einstellungen-im-überblick)
 - [Was unterstützt wird](#was-unterstützt-wird)
+
+## Zwei Wege, ein Schalter
+
+Es gibt zwei Wege, Windows-Benutzer anzumelden. Sie lassen sich gleichzeitig
+betreiben, die Seite **Administration, Windows-Anmeldung** zeigt beide
+nebeneinander:
+
+| Weg | Wer prüft das Ticket? | Wann sinnvoll |
+|---|---|---|
+| **1. Kerberos** (empfohlen) | Das System selbst, mit dem Keytab | Standard. Braucht nur Dienstkonto, SPN und Keytab. Diese Anleitung |
+| **2. Webserver** (IIS, Apache) | Der Webserver, er meldet den Benutzer als `REMOTE_USER` | Wenn schon ein Webserver mit Windows-Authentifizierung davor steht. Siehe [Alternative: Webserver](#alternative-webserver-iis-apache) |
+
+Dazu kommt der alte NTLM-Endpunkt, der **veraltet** ist (siehe
+[Umstieg](#umstieg-vom-alten-ntlm-endpunkt)). Alle Wege hängen am selben
+Gesamtschalter **Automatische Windows-Anmeldung aktiv**: Ist er aus, erscheint
+für alle die normale Anmeldeseite.
 
 ## So funktioniert es
 
@@ -73,7 +98,7 @@ Im Beispiel heißt die Domäne `firma.local`, das System `auth.firma.local`.
 | SPN | `HTTP/auth.firma.local` | Am Dienstkonto, `setspn`, Schritt 2 |
 | Principal im Keytab | `svc-auth@FIRMA.LOCAL` (Konto, nicht der SPN) | `ktpass /princ`, Schritt 3 |
 | Verschlüsselung | `AES256` (`/crypto AES256-SHA1`) | `ktpass` und am Dienstkonto |
-| Keytab | `auth.keytab` | Administration, Kerberos, Hochladen |
+| Keytab | `auth.keytab` | Administration, Windows-Anmeldung, Hochladen |
 | Adresse im Browser | `https://auth.firma.local` | Intranetzone bzw. `AuthServerAllowlist` |
 | Zeitabweichung | höchstens 5 Minuten | NTP |
 
@@ -223,7 +248,7 @@ Es gibt zwei Wege. Nimm den ersten, wenn du nichts Besonderes brauchst.
 ### Weg A: Hochladen (empfohlen)
 
 1. Als Administrator anmelden.
-2. **Administration, Kerberos** öffnen.
+2. **Administration, Windows-Anmeldung** öffnen.
 3. Bei **Keytab** die Datei `auth.keytab` auswählen und auf **Hochladen** klicken.
 
 Das System prüft die Datei, zeigt die enthaltenen Principals mit
@@ -278,7 +303,7 @@ auch `firma.local` eingetragen, passt es schon. Ein Ticket aus einem fremden
 Realm wird **nie** einem anderen Verzeichnis zugeschlagen. Bei mehreren Domänen
 oder Forests mit Vertrauensstellung legst du pro Realm ein Verzeichnis an.
 
-Die Seite **Administration, Kerberos** zeigt zu jedem Realm im Keytab, welches
+Die Seite **Administration, Windows-Anmeldung** zeigt zu jedem Realm im Keytab, welches
 Verzeichnis dazu gehört. „keins zugeordnet“ heißt: hier fehlt etwas.
 
 ## Schritt 6: Browser vorbereiten
@@ -324,7 +349,7 @@ zusätzlich `--auth-server-allowlist="auth.firma.local"`.
 
 ## Schritt 7: Testen
 
-1. **Administration, Kerberos** öffnen.
+1. **Administration, Windows-Anmeldung** öffnen.
 2. Bei **Anmeldung testen** auf **Jetzt testen** klicken. Dein Browser schickt
    sein Ticket, das System zeigt, wen es erkennt. Du wirst dabei nicht neu
    angemeldet und niemand wird angelegt.
@@ -341,7 +366,25 @@ Mögliche Ergebnisse:
 Danach in einem **neuen Browserfenster** abmelden und die Anmeldeseite
 aufrufen. Wer im Firmennetz an Windows angemeldet ist, kommt ohne Eingabe ins
 Portal. Wer sich ausdrücklich abmeldet, bleibt abgemeldet (die Anmeldeseite
-versucht dann nicht erneut automatisch, sich anzumelden).
+versucht dann nicht erneut automatisch, sich anzumelden), kann sich aber über
+den Button **Mit Windows anmelden** gleich wieder per Kerberos anmelden.
+
+## Button „Mit Windows anmelden“
+
+Unter dem Anmeldeformular erscheint der Button **Mit Windows anmelden**, wenn
+
+- die **Automatische Windows-Anmeldung** aktiv ist,
+- mindestens ein Verfahren bereitsteht (Kerberos mit Keytab oder der alte
+  NTLM-Endpunkt) und
+- der Button nicht abgeschaltet ist (Administration, Windows-Anmeldung,
+  **Button „Mit Windows anmelden“ auf der Anmeldeseite**, Standard: an).
+
+Er taucht auf, wenn die stille Anmeldung nicht klappt (z. B. weil der Browser
+kein Ticket schickt), und immer, wenn man sich gerade manuell abgemeldet hat.
+Ein Klick probiert die Windows-Anmeldung erneut. Die Sperre nach der Abmeldung
+gilt dafür nicht: Sie soll nur verhindern, dass man ungefragt wieder angemeldet
+wird, nicht, dass man es selbst anstößt. Klappt es nicht, steht unter dem Button
+ein Hinweis, und die Anmeldung mit Benutzername und Passwort bleibt möglich.
 
 Der **Systemstatus** zeigt Kerberos als eigene Zeile, und im **Audit-Log**
 erscheinen die Anmeldungen als „Anmeldung über Windows“ mit Methode
@@ -401,13 +444,13 @@ Die Kerberos-Prüfung braucht **keine** Einstellung am Webserver und kein
 Das Keytab enthält den Schlüssel zum Kennwort des Dienstkontos. Wird das Kennwort
 geändert (auch durch `ktpass`), hat das Konto eine neue **Schlüsselversion**, und
 Tickets, die der Domain Controller danach ausstellt, passen nicht mehr zum alten
-Keytab. Die Seite **Administration, Kerberos** zeigt die Schlüsselversion (die
+Keytab. Die Seite **Administration, Windows-Anmeldung** zeigt die Schlüsselversion (die
 Spalte **Version**).
 
 So wechselst du ohne Ausfall:
 
 1. Neues Keytab mit `ktpass` erzeugen (Schritt 3).
-2. In **Administration, Kerberos** hochladen. Es ersetzt das bisherige.
+2. In **Administration, Windows-Anmeldung** hochladen. Es ersetzt das bisherige.
 3. Anmeldung testen.
 
 Bereits ausgestellte Tickets bleiben bis zu 10 Stunden gültig und tragen noch
@@ -434,7 +477,7 @@ möglichst außerhalb der Arbeitszeit.
 
 ### Erst prüfen
 
-- **Administration, Kerberos, Jetzt testen** nennt in der Regel den genauen
+- **Administration, Windows-Anmeldung, Jetzt testen** nennt in der Regel den genauen
   Grund.
 - **Systemstatus** zeigt, ob das Keytab geladen ist und ob zu jedem Realm ein
   Verzeichnis gehört.
@@ -510,6 +553,52 @@ Was du beachten musst:
   nicht erlauben. Die Abmeldung im System setzt ein Cookie, das die automatische
   Anmeldung danach für 8 Stunden verhindert.
 
+## Alternative: Webserver (IIS, Apache)
+
+Statt Kerberos im System zu betreiben, kann ein Webserver die Prüfung
+übernehmen. Er prüft das Ticket und reicht den Benutzer als Variable
+`REMOTE_USER` an das System weiter. Das System sucht ihn im Verzeichnis, gleicht
+ihn ab und meldet ihn an. Der Weg hat **Vorrang**, sobald der Webserver einen
+Benutzer liefert, und hängt am selben Gesamtschalter. Ist `REMOTE_USER` nicht
+gesetzt, erscheint die normale Anmeldeseite. Die Verwaltung zeigt unter
+**Verfahren im Überblick**, ob der Webserver gerade einen Benutzer meldet.
+
+Die Dienstkonto- und SPN-Schritte 1 und 2 gelten auch hier, dazu kommt die
+Einrichtung am Webserver. Das Keytab im System und der Realm am Verzeichnis
+werden dafür nicht gebraucht, der Realm im Benutzernamen (`FIRMA\jdoe`) genügt.
+
+### IIS (Windows-Authentifizierung)
+
+1. Rolle „Windows-Authentifizierung“ installieren.
+2. In der Site: Anonyme Authentifizierung **aus**, Windows-Authentifizierung
+   **an**, Anbieter `Negotiate` vor `NTLM`.
+3. SPN am Konto des Anwendungspools: `setspn -S HTTP/auth.firma.local FIRMA\svc-auth`
+4. PHP läuft per FastCGI. IIS reicht den Benutzer als `REMOTE_USER` oder
+   `AUTH_USER` durch (Standardverhalten).
+
+### Apache (`mod_auth_gssapi`)
+
+Keytab mit dem **SPN als Principal** erzeugen (hier, anders als im System, muss
+der Principal `HTTP/…` heißen, damit Apache den Schlüssel findet):
+
+```bat
+ktpass -princ HTTP/auth.firma.local@FIRMA.LOCAL -mapuser svc-auth -crypto AES256-SHA1 -ptype KRB5_NT_PRINCIPAL -out auth.keytab
+```
+
+```apache
+<Location />
+    AuthType GSSAPI
+    AuthName "Windows SSO"
+    GssapiCredStore keytab:/etc/apache2/auth.keytab
+    GssapiLocalName On
+    Require valid-user
+</Location>
+```
+
+Apache setzt `REMOTE_USER`, das über PHP-FPM an das System weitergereicht wird.
+nginx hat kein Kerberos-Modul in der Standardausführung. Dort bietet sich die
+Variante 1 (Kerberos direkt im System) an.
+
 ## Umstieg vom alten NTLM-Endpunkt
 
 Der frühere Endpunkt `/auth/negotiate` ist **veraltet** und wird in einer
@@ -522,7 +611,7 @@ jetzt die Kerberos-Anmeldung da.
 So steigst du um:
 
 1. Kerberos einrichten (Schritte 1 bis 6) und testen (Schritt 7).
-2. Unter **Administration, Kerberos** den Haken bei **Alten NTLM-Endpunkt weiter
+2. Unter **Administration, Windows-Anmeldung** den Haken bei **Alten NTLM-Endpunkt weiter
    erlauben** entfernen und speichern.
 3. Prüfen, dass sich Benutzer weiter anmelden. Im Audit-Log sollten
    Windows-Anmeldungen jetzt die Methode `windows_sso_kerberos` haben. Taucht
@@ -547,9 +636,11 @@ meldet.
 
 | Wo | Einstellung | Wirkung |
 |---|---|---|
-| Administration, Kerberos | Keytab hochladen/entfernen | Schlüssel des Dienstkontos |
-| Administration, Kerberos | Alten NTLM-Endpunkt weiter erlauben | Veraltetes Verfahren an/aus |
-| Administration, Systemeinstellungen, Anmeldung | Automatische Windows-Anmeldung aktiv | Schaltet **alle** Windows-Anmeldeverfahren (Kerberos, NTLM, `REMOTE_USER`) ein oder aus |
+| Administration, Windows-Anmeldung | Automatische Windows-Anmeldung aktiv | Gesamtschalter: Schaltet **alle** Verfahren (Kerberos, NTLM, `REMOTE_USER`) und den Button ein oder aus. Steht auch unter Systemeinstellungen, Anmeldung |
+| Administration, Windows-Anmeldung | Button „Mit Windows anmelden“ auf der Anmeldeseite | Button ein/aus (Standard: an) |
+| Administration, Windows-Anmeldung | Alten NTLM-Endpunkt weiter erlauben | Veraltetes Verfahren an/aus |
+| Administration, Windows-Anmeldung | Keytab hochladen/entfernen | Schlüssel des Dienstkontos |
+| Administration, Windows-Anmeldung | Einrichtungsanleitung ausblenden/anzeigen | Assistent mit den Schritten |
 | Administration, Verzeichnisse | Kerberos Realm | Ordnet Tickets einem Verzeichnis zu |
 | `.env` | `KERBEROS_KEYTAB` | Pfad zu einer Keytab-Datei (hat Vorrang vor dem Upload) |
 | `.env` | `KERBEROS_CLOCK_SKEW` | Erlaubte Zeitabweichung in Sekunden (Standard 300) |
@@ -558,7 +649,7 @@ meldet.
 
 Technisch: Endpunkt `GET /auth/kerberos`, Konfiguration `config/kerberos.php`,
 Audit-Ereignisse `login.windows_sso`, `kerberos.keytab_uploaded`,
-`kerberos.keytab_removed`, `kerberos.ntlm_legacy_changed`.
+`kerberos.keytab_removed`, `kerberos.settings_changed`.
 
 ## Was unterstützt wird
 

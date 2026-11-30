@@ -12,7 +12,7 @@ return [
     | Konfigurationsmanagement. Ist der Wert gesetzt, hat die Datei Vorrang vor
     | einem in der Administration hochgeladenen Keytab.
     |
-    | Ohne diesen Wert lädst du das Keytab unter Administration, Kerberos hoch.
+    | Ohne diesen Wert lädst du das Keytab unter Administration, Windows-Anmeldung hoch.
     | Es wird dann verschlüsselt (mit APP_KEY) in der Datenbank abgelegt.
     |
     */

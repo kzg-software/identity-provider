@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Auth\NtlmHandshake;
+use App\Auth\WindowsSso;
 use App\Auth\WindowsSsoLogin;
 use App\Directory\DirectoryResolver;
 use App\Http\Controllers\Controller;
@@ -19,7 +20,7 @@ use Throwable;
  * VERALTET: NTLM-"Negotiate"-Endpunkt. Ersetzt durch die echte Kerberos-
  * Anmeldung (KerberosController, Route auth.kerberos), die das Ticket
  * kryptografisch prüft. Dieser Endpunkt wird in einer späteren Version
- * entfernt. Bis dahin lässt er sich unter Administration, Kerberos abschalten.
+ * entfernt. Bis dahin lässt er sich unter Administration, Windows-Anmeldung abschalten.
  *
  * Er ist eine Alternative für Setups ohne IIS/Apache davor, in denen es kein
  * Kerberos gab (z. B. direkt hinter `php artisan serve` / Laravel Herd).
@@ -57,7 +58,7 @@ class NegotiateController extends Controller
             return response()->json(['error' => 'disabled'], 403);
         }
 
-        if ($request->cookie('auth_manual') === '1') {
+        if ($request->cookie('auth_manual') === '1' && ! WindowsSso::isExplicit($request)) {
             return response()->json(['error' => 'manual_logout'], 401);
         }
 

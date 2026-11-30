@@ -201,7 +201,7 @@ Ein Ordner pro Instanz, eine eigene `.env` mit eigenem `COMPOSE_PROJECT_NAME`,
 
 Die Anwendung prüft Kerberos Tickets selbst, der Container und ein Reverse Proxy
 davor brauchen dafür kein Modul. Nötig sind ein Dienstkonto, ein SPN und ein
-Keytab. Das Keytab laden Sie in der Administration unter **Kerberos** hoch oder
+Keytab. Das Keytab laden Sie in der Administration unter **Windows-Anmeldung** hoch oder
 Sie binden es als Datei ein (`KERBEROS_KEYTAB`, siehe `.env.docker.example`).
 Die vollständige Anleitung steht in [`KERBEROS.md`](KERBEROS.md).
 

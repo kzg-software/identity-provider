@@ -72,7 +72,7 @@ dokumentiert, unter anderem:
   geprüft und ist der empfohlene Weg)
 * der veraltete NTLM-Endpunkt `/auth/negotiate` prüft den gemeldeten
   Windows-Namen **nicht** kryptografisch gegen den Domain Controller. Er ist
-  als veraltet markiert, lässt sich unter Administration, Kerberos abschalten
+  als veraltet markiert, lässt sich unter Administration, Windows-Anmeldung abschalten
   und wird in einer späteren Version entfernt. Die Kerberos-Anmeldung
   (`/auth/kerberos`, siehe `docs/KERBEROS.md`) prüft das Ticket dagegen
   vollständig und ist der empfohlene Weg

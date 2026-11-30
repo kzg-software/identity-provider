@@ -17,13 +17,15 @@ use App\Models\SystemSetting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
- * Administration der Kerberos-Anmeldung: Keytab hochladen, Zustand prüfen,
- * die eigene Anmeldung testen und den veralteten NTLM-Endpunkt abschalten.
+ * Administration der Windows-Anmeldung mit Schwerpunkt Kerberos: Verfahren im
+ * Überblick, Einrichtungsassistent, Keytab hochladen, die eigene Anmeldung
+ * testen und den veralteten NTLM-Endpunkt abschalten.
  */
 class KerberosController extends Controller
 {
@@ -44,7 +46,26 @@ class KerberosController extends Controller
             }
         }
 
+        // Werte für den Einrichtungsassistenten, möglichst aus dem System
+        // vorbelegt, damit man die Befehle direkt kopieren kann.
+        $firstDirectory = $directories->first();
+        $realm = $keytab?->summary()[0]['realm']
+            ?? strtoupper((string) ($firstDirectory?->kerberos_realm ?: ($firstDirectory?->realm ?: $firstDirectory?->domain)))
+            ?: 'FIRMA.LOCAL';
+        $netbios = (string) ($firstDirectory?->netbios_domain ?: strtok($realm, '.'));
+        $probeOkAt = SystemSetting::get('kerberos_probe_ok_at');
+
         return view('admin.kerberos.index', [
+            'setup' => [
+                'host' => request()->getHost(),
+                'realm' => $realm,
+                'domain' => strtolower($realm),
+                'netbios' => $netbios,
+                'probeOkAt' => $probeOkAt ? Carbon::parse($probeOkAt) : null,
+            ],
+            'introHidden' => SystemSetting::bool('kerberos_intro_hidden', false),
+            'buttonEnabled' => SystemSetting::windowsLoginButtonEnabled(),
+            'webserverUser' => request()->server('REMOTE_USER') ?? request()->server('AUTH_USER') ?? request()->server('REDIRECT_REMOTE_USER') ?? request()->server('PHP_AUTH_USER'),
             'source' => $loaded['source'],
             'path' => $loaded['path'],
             'error' => $loaded['error'],
@@ -91,17 +112,30 @@ class KerberosController extends Controller
         return back()->with('status', 'Das Keytab wurde entfernt. Die Kerberos-Anmeldung ist damit aus.');
     }
 
-    public function updateLegacy(Request $request): RedirectResponse
+    /** Die drei Schalter der Windows-Anmeldung in einem Formular. */
+    public function updateSettings(Request $request): RedirectResponse
     {
-        $enabled = $request->boolean('ntlm_legacy_enabled');
+        $settings = [
+            'windows_sso_enabled' => $request->boolean('windows_sso_enabled'),
+            'windows_login_button_enabled' => $request->boolean('windows_login_button_enabled'),
+            'ntlm_legacy_enabled' => $request->boolean('ntlm_legacy_enabled'),
+        ];
 
-        SystemSetting::set('ntlm_legacy_enabled', $enabled ? '1' : '0');
+        foreach ($settings as $key => $value) {
+            SystemSetting::set($key, $value ? '1' : '0');
+        }
 
-        AuditLog::record('kerberos.ntlm_legacy_changed', $request->user(), ['enabled' => $enabled]);
+        AuditLog::record('kerberos.settings_changed', $request->user(), $settings);
 
-        return back()->with('status', $enabled
-            ? 'Der veraltete NTLM-Endpunkt ist wieder aktiv.'
-            : 'Der veraltete NTLM-Endpunkt ist abgeschaltet.');
+        return back()->with('status', 'Die Einstellungen der Windows-Anmeldung sind gespeichert.');
+    }
+
+    /** Einrichtungsassistent aus- oder wieder einblenden. */
+    public function updateIntro(Request $request): RedirectResponse
+    {
+        SystemSetting::set('kerberos_intro_hidden', $request->boolean('hidden') ? '1' : '0');
+
+        return back();
     }
 
     /**
@@ -176,6 +210,11 @@ class KerberosController extends Controller
             }
         } catch (Throwable $e) {
             $result['message'] = 'Kerberos funktioniert, aber das Verzeichnis ist nicht erreichbar: '.$e->getMessage();
+        }
+
+        // Ein vollständig erfolgreicher Test hakt im Assistenten den letzten Schritt ab.
+        if ($result['ok'] && $result['message'] === null) {
+            SystemSetting::set('kerberos_probe_ok_at', now()->toIso8601String());
         }
 
         return response()->json($result);

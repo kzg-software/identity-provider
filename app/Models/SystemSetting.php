@@ -56,6 +56,15 @@ class SystemSetting extends Model
     }
 
     /**
+     * Zeigt die Anmeldeseite den Button „Mit Windows anmelden“ (wenn die
+     * Windows-Anmeldung an ist und ein Verfahren bereitsteht)? Standard: an.
+     */
+    public static function windowsLoginButtonEnabled(): bool
+    {
+        return static::bool('windows_login_button_enabled', true);
+    }
+
+    /**
      * Ist der veraltete NTLM-Endpunkt (/auth/negotiate) noch erlaubt?
      * Standard: an, damit bestehende Setups weiterlaufen. Wird in einer
      * späteren Version entfernt.

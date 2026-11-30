@@ -60,7 +60,9 @@ class KerberosAdminTest extends TestCase
     {
         $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
             ->assertOk()
-            ->assertSee('Kerberos ist noch nicht eingerichtet')
+            ->assertSee('Verfahren im Überblick')
+            ->assertSee('Kerberos einrichten')
+            ->assertSee('nicht eingerichtet')
             ->assertSee('HTTP/'.parse_url((string) config('app.url'), PHP_URL_HOST), false);
     }
 
@@ -164,19 +166,103 @@ class KerberosAdminTest extends TestCase
             ->assertOk()->assertSee('existiert nicht oder ist nicht lesbar');
     }
 
-    public function test_legacy_endpoint_can_be_switched_off_and_on(): void
+    public function test_the_three_switches_are_saved_together(): void
     {
         $this->actingAs($this->admin)
-            ->put(route('admin.kerberos.legacy'), ['ntlm_legacy_enabled' => '0'])
-            ->assertRedirect();
+            ->put(route('admin.kerberos.settings'), ['windows_sso_enabled' => '1', 'windows_login_button_enabled' => '0', 'ntlm_legacy_enabled' => '0'])
+            ->assertRedirect()
+            ->assertSessionHas('status');
 
+        $this->assertTrue(SystemSetting::windowsSsoEnabled());
+        $this->assertFalse(SystemSetting::windowsLoginButtonEnabled());
         $this->assertFalse(SystemSetting::ntlmLegacyEnabled());
+        $this->assertNotNull(AuditLog::query()->where('event', 'kerberos.settings_changed')->first());
 
         $this->actingAs($this->admin)
-            ->put(route('admin.kerberos.legacy'), ['ntlm_legacy_enabled' => '1'])
+            ->put(route('admin.kerberos.settings'), ['windows_sso_enabled' => '0', 'windows_login_button_enabled' => '1', 'ntlm_legacy_enabled' => '1'])
             ->assertRedirect();
 
+        $this->assertFalse(SystemSetting::windowsSsoEnabled());
+        $this->assertTrue(SystemSetting::windowsLoginButtonEnabled());
         $this->assertTrue(SystemSetting::ntlmLegacyEnabled());
+    }
+
+    public function test_overview_lists_all_ways_of_windows_login(): void
+    {
+        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
+            ->assertOk()
+            ->assertSee('1. Kerberos')
+            ->assertSee('2. Webserver')
+            ->assertSee('NTLM')
+            ->assertSee('veraltet')
+            ->assertSee('Button „Mit Windows anmelden“', false);
+    }
+
+    public function test_webserver_login_is_shown_as_detected_when_the_server_reports_a_user(): void
+    {
+        $this->actingAs($this->admin)
+            ->withServerVariables(['REMOTE_USER' => 'FIRMA\\jdoe'])
+            ->get(route('admin.kerberos.index'))
+            ->assertOk()
+            ->assertSee('Für diese Seite meldet der Webserver');
+    }
+
+    public function test_setup_guide_uses_the_values_of_this_system_and_can_be_hidden_and_shown_again(): void
+    {
+        Directory::create(['name' => 'AD', 'type' => 'active_directory', 'domain' => 'rieger-ludwig.local', 'netbios_domain' => 'RL', 'is_active' => true]);
+        $host = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
+            ->assertOk()
+            ->assertSee('Kerberos einrichten')
+            ->assertSee('setspn -S HTTP/'.$host.' RL', false)
+            ->assertSee('svc-auth@RIEGER-LUDWIG.LOCAL', false)
+            ->assertSee('Kopieren');
+
+        $this->actingAs($this->admin)->put(route('admin.kerberos.intro'), ['hidden' => '1'])->assertRedirect();
+
+        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
+            ->assertOk()
+            ->assertDontSee('Kerberos einrichten')
+            ->assertSee('Einrichtungsanleitung anzeigen');
+
+        $this->actingAs($this->admin)->put(route('admin.kerberos.intro'), ['hidden' => '0'])->assertRedirect();
+
+        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
+            ->assertOk()->assertSee('Kerberos einrichten');
+    }
+
+    public function test_setup_guide_ticks_off_what_is_done(): void
+    {
+        $factory = new KerberosTicketFactory(realm: 'FIRMA.LOCAL', host: 'auth.firma.local');
+        app(KerberosService::class)->storeUploaded($factory->keytab());
+        Directory::create(['name' => 'AD', 'type' => 'active_directory', 'domain' => 'firma.local', 'kerberos_realm' => 'FIRMA.LOCAL', 'is_active' => true]);
+
+        $html = $this->actingAs($this->admin)->get(route('admin.kerberos.index'))->getContent();
+
+        $this->assertStringContainsString('5 von 7', $html);
+    }
+
+    public function test_a_successful_probe_ticks_off_the_last_steps(): void
+    {
+        $factory = new KerberosTicketFactory;
+        app(KerberosService::class)->storeUploaded($factory->keytab());
+        $directory = Directory::create([
+            'name' => 'AD', 'type' => 'active_directory', 'domain' => 'test.local', 'kerberos_realm' => 'TEST.LOCAL',
+            'base_dn' => 'DC=test,DC=local', 'is_active' => true,
+        ]);
+        $name = DirectoryConnectionResolver::connectionName($directory);
+        Container::addConnection(LdapConnectionFactory::make($directory), $name);
+        DirectoryEmulator::setup($name);
+        $ldap = new LdapUser(['cn' => 'Jane', 'samaccountname' => 'jdoe', 'userprincipalname' => 'jdoe@test.local', 'objectguid' => (string) Str::uuid()]);
+        $ldap->setConnection($name);
+        $ldap->save();
+
+        $this->actingAs($this->admin)->get(route('admin.kerberos.probe'), ['Authorization' => $factory->header()])->assertOk();
+
+        $this->assertNotNull(SystemSetting::get('kerberos_probe_ok_at'));
+        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
+            ->assertOk()->assertSee('7 von 7')->assertSee('Letzter erfolgreicher Test');
     }
 
     public function test_legacy_endpoint_is_on_by_default(): void

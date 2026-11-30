@@ -427,7 +427,7 @@ class InstallController extends Controller
         return redirect()->route('install.windows-sso');
     }
 
-    /** Schritt 6: Windows SSO Hilfestellung (informativ; Kerberos wird nach der Installation unter Administration, Kerberos eingerichtet) */
+    /** Schritt 6: Windows SSO Hilfestellung (informativ; Kerberos wird nach der Installation unter Administration, Windows-Anmeldung eingerichtet) */
     public function windowsSso(): View
     {
         return view('install.windows-sso');
