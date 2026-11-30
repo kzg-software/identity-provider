@@ -9,6 +9,7 @@ use App\Models\WebauthnCredential;
 use App\Services\SessionTracker;
 use App\Support\Notifier;
 use App\Support\SecuritySettings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -18,29 +19,74 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserController extends Controller
 {
+    /** Spalten, nach denen die Liste sortiert werden darf. */
+    private const SORTABLE = ['name', 'username', 'auth_source', 'last_login_at'];
+
     public function index(Request $request): View
     {
-        $users = User::query()
-            ->when($request->filled('q'), function ($query) use ($request) {
-                $term = '%'.$request->string('q').'%';
-                $query->where(function ($q) use ($term) {
-                    $q->where('name', 'like', $term)
-                        ->orWhere('username', 'like', $term)
-                        ->orWhere('email', 'like', $term);
-                });
-            })
-            ->orderBy('name')
-            ->paginate(20)
-            ->withQueryString();
+        $sort = in_array($request->query('sort'), self::SORTABLE, true) ? $request->query('sort') : 'name';
+        $dir = $request->query('dir') === 'desc' ? 'desc' : 'asc';
 
-        return view('admin.users.index', compact('users'));
+        $query = $this->filtered($request)
+            ->with('twoFactor')
+            ->withExists('webauthnCredentials as has_passkey');
+
+        if ($sort === 'last_login_at') {
+            // Wer sich noch nie angemeldet hat, steht immer am Ende.
+            $query->orderByRaw('last_login_at is null');
+        }
+
+        $users = $query->orderBy($sort, $dir)->orderBy('id')->paginate(25)->withQueryString();
+
+        return view('admin.users.index', [
+            'users' => $users,
+            'sort' => $sort,
+            'dir' => $dir,
+            'filters' => $request->only(['q', 'status', 'source', 'role', 'mfa']),
+            'sources' => User::query()->select('auth_source')->distinct()->orderBy('auth_source')->pluck('auth_source'),
+            'counts' => [
+                'all' => User::count(),
+                'active' => User::where('is_active', true)->count(),
+                'locked' => User::where('is_active', false)->count(),
+            ],
+        ]);
+    }
+
+    /**
+     * Filter der Benutzerliste. Gilt auch für den Export, damit "Exportieren"
+     * genau das liefert, was auf dem Bildschirm steht.
+     */
+    private function filtered(Request $request): Builder
+    {
+        return User::query()
+            ->when(trim((string) $request->query('q')) !== '', function ($query) use ($request) {
+                $term = '%'.str_replace(['%', '_'], '', trim((string) $request->query('q'))).'%';
+                $query->where(fn ($q) => $q->where('name', 'like', $term)
+                    ->orWhere('username', 'like', $term)
+                    ->orWhere('email', 'like', $term)
+                    ->orWhere('display_name', 'like', $term)
+                    ->orWhere('department', 'like', $term));
+            })
+            ->when($request->query('status') === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($request->query('status') === 'locked', fn ($q) => $q->where('is_active', false))
+            ->when(filled($request->query('source')), fn ($q) => $q->where('auth_source', (string) $request->query('source')))
+            ->when($request->query('role') === 'admin', fn ($q) => $q->where('is_admin', true))
+            ->when($request->query('mfa') === 'with', fn ($q) => $q->where(fn ($w) => $w
+                ->whereHas('twoFactor', fn ($t) => $t->whereNotNull('totp_secret')->whereNotNull('totp_confirmed_at'))
+                ->orWhereHas('webauthnCredentials')))
+            ->when($request->query('mfa') === 'without', fn ($q) => $q
+                ->whereDoesntHave('twoFactor', fn ($t) => $t->whereNotNull('totp_secret')->whereNotNull('totp_confirmed_at'))
+                ->whereDoesntHave('webauthnCredentials'));
     }
 
     public function show(User $user): View
     {
         $user->load('directory', 'sessions', 'oauthConsents.client', 'twoFactor', 'webauthnCredentials');
 
-        return view('admin.users.show', compact('user'));
+        $activity = $user->auditLogs()->latest('created_at')->limit(8)->get();
+        $groups = $user->groupNames();
+
+        return view('admin.users.show', compact('user', 'activity', 'groups'));
     }
 
     /**
@@ -199,13 +245,7 @@ class UserController extends Controller
      */
     public function export(Request $request): StreamedResponse
     {
-        $users = User::query()
-            ->when($request->filled('q'), function ($query) use ($request) {
-                $term = '%'.$request->string('q').'%';
-                $query->where(fn ($q) => $q->where('name', 'like', $term)
-                    ->orWhere('username', 'like', $term)
-                    ->orWhere('email', 'like', $term));
-            })
+        $users = $this->filtered($request)
             ->orderBy('username')
             ->lazy(500);
 
@@ -360,6 +400,7 @@ class UserController extends Controller
             'action' => 'required|in:lock,unlock,delete',
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer',
+            'stay' => 'nullable|boolean',
         ]);
 
         $users = User::whereIn('id', $data['ids'])->get();
@@ -402,6 +443,11 @@ class UserController extends Controller
         $note = "{$done} Benutzer {$verb}.";
         if ($skipped > 0) {
             $note .= " {$skipped} übersprungen (eigenes Konto oder letzter lokaler Administrator).";
+        }
+
+        // Von der Detailseite aus geht es dorthin zurück, sonst zur Liste.
+        if ($request->boolean('stay')) {
+            return back()->with('status', $note);
         }
 
         return redirect()->route('admin.users.index')->with('status', $note);

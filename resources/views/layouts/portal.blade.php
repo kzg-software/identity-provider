@@ -10,6 +10,7 @@
 @php
     $isAdmin = (bool) (auth()->user()?->is_admin);
 
+    // Mit nur einem Punkt (Meine Anwendungen) braucht es kein Menü: das Logo führt dorthin.
     $portalNav = collect([
         ['route' => 'dashboard', 'match' => 'dashboard', 'label' => 'Meine Anwendungen', 'icon' => 'grid'],
     ]);
@@ -26,9 +27,11 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-16 gap-4">
                 <div class="flex min-w-0 items-center self-stretch">
+                    @if ($portalNav->count() > 1)
                     <button @click="mobileOpen = !mobileOpen" class="lg:hidden self-center -ml-2 p-2 text-gray-500 hover:text-gray-700" aria-label="Menü">
                         <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
                     </button>
+                    @endif
 
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-2 shrink-0 font-semibold text-gray-800">
                         <x-brand-mark context="header" />
@@ -37,14 +40,16 @@
                         @endif
                     </a>
 
+                    @if ($portalNav->count() > 1)
                     <div class="hidden lg:flex lg:ml-8 lg:space-x-6 self-stretch overflow-x-auto">
                         @foreach ($portalNav as $item)
-                            <a href="{{ route($item['route']) }}" class="inline-flex items-center gap-1.5 px-1 border-b-2 text-sm font-medium whitespace-nowrap {{ request()->routeIs($item['match']) ? 'border-laravel-600 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
+                            <a href="{{ route($item['route']) }}" class="inline-flex items-center gap-1.5 px-1 border-b-2 text-sm font-medium whitespace-nowrap {{ request()->routeIs($item['match']) ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
                                 <x-icon :name="$item['icon']" class="h-4 w-4 shrink-0" />
                                 {{ $item['label'] }}
                             </a>
                         @endforeach
                     </div>
+                    @endif
                 </div>
 
                 <div class="flex items-center gap-3">
@@ -91,7 +96,7 @@
             </div>
         </div>
 
-        <div x-show="mobileOpen" x-transition style="display:none" class="lg:hidden border-t border-gray-200 bg-white">
+        <div x-show="mobileOpen && {{ $portalNav->count() > 1 ? 'true' : 'false' }}" x-transition style="display:none" class="lg:hidden border-t border-gray-200 bg-white">
             @foreach ($portalNav as $item)
                 <a href="{{ route($item['route']) }}" class="flex items-center gap-2 px-4 py-3 text-sm {{ request()->routeIs($item['match']) ? 'bg-laravel-50 text-laravel-700 font-medium' : 'text-gray-600' }}"><x-icon :name="$item['icon']" class="h-4 w-4" />{{ $item['label'] }}</a>
             @endforeach

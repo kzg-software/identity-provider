@@ -1,17 +1,45 @@
 @extends('layouts.admin')
 
 @section('admin-content')
-<x-page-header :title="$user->name" :back="route('admin.users.index')" back-label="Alle Benutzer">
+@php
+    $label = $user->name ?: $user->username;
+    $isSelf = $user->id === auth()->id();
+@endphp
+
+<x-page-header :title="$label" :description="trim($user->email.' · '.$user->username, ' ·')" :back="route('admin.users.index')" back-label="Alle Benutzer">
     <x-slot:actions>
-        <x-badge>{{ $user->authSourceLabel() }}</x-badge>
-        @if ($user->is_admin)<x-badge color="laravel">Administrator</x-badge>@endif
-        @if ($user->is_active)
-            <x-badge color="green">aktiv</x-badge>
-        @else
-            <x-badge color="red">gesperrt</x-badge>
-        @endif
+        @unless ($isSelf)
+            @if (! $user->is_admin && $user->is_active)
+                <form method="POST" action="{{ route('admin.users.impersonate', $user) }}">
+                    @csrf
+                    <x-button type="submit" variant="secondary" size="sm">Anmelden als {{ \Illuminate\Support\Str::limit($label, 20) }}</x-button>
+                </form>
+            @endif
+            <form method="POST" action="{{ route('admin.users.bulk') }}">
+                @csrf
+                <input type="hidden" name="ids[]" value="{{ $user->id }}">
+                <input type="hidden" name="action" value="{{ $user->is_active ? 'lock' : 'unlock' }}">
+                <input type="hidden" name="stay" value="1">
+                <x-button type="submit" variant="{{ $user->is_active ? 'secondary' : 'primary' }}" size="sm">{{ $user->is_active ? 'Konto sperren' : 'Konto entsperren' }}</x-button>
+            </form>
+        @endunless
     </x-slot:actions>
 </x-page-header>
+
+<div class="-mt-3 mb-6 flex flex-wrap items-center gap-2">
+    <x-badge>{{ $user->authSourceLabel() }}</x-badge>
+    @if ($user->is_admin)<x-badge color="laravel">Administrator</x-badge>@endif
+    @if ($user->is_active)
+        <x-badge color="green">aktiv</x-badge>
+    @else
+        <x-badge color="red">gesperrt</x-badge>
+    @endif
+    @if ($user->twoFactor?->hasTotp() || $user->webauthnCredentials->isNotEmpty())
+        <x-badge color="blue">Zwei-Faktor aktiv</x-badge>
+    @else
+        <x-badge color="{{ $user->is_admin ? 'amber' : 'gray' }}">kein Zwei-Faktor</x-badge>
+    @endif
+</div>
 
 <div class="grid gap-6 md:grid-cols-2">
     <div class="space-y-6">
@@ -42,7 +70,9 @@
                 'Domain' => $user->domain,
                 'Konto-Quelle' => $user->authSourceLabel(),
                 'Rollen' => $user->effectiveRoles() ? implode(', ', $user->effectiveRoles()) : '–',
-                'Letzter Login' => $user->last_login_at?->format('d.m.Y H:i'),
+                'Gruppen' => $groups ? implode(', ', $groups) : '–',
+                'Letzte Anmeldung' => $user->last_login_at ? $user->last_login_at->format('d.m.Y H:i').' ('.$user->last_login_at->diffForHumans().')' : 'noch nie',
+                'Angelegt' => $user->created_at?->format('d.m.Y'),
             ]" />
         </x-card>
 
@@ -91,7 +121,8 @@
     </div>
 
     <div class="space-y-6">
-        <x-card title="Active Directory">
+        @unless ($user->isLocal())
+        <x-card title="Verzeichnis">
             <x-dl :rows="[
                 'DN' => $user->distinguished_name,
                 'SID' => $user->sid,
@@ -101,18 +132,38 @@
                 'Position' => $user->position,
             ]" />
         </x-card>
+        @endunless
 
         <x-card title="Sitzungen" :padding="false">
             <ul class="divide-y divide-gray-100">
                 @forelse ($user->sessions as $session)
-                    <li class="flex justify-between px-4 py-2.5 text-sm">
-                        <span class="text-gray-700">{{ $session->ip_address }}, {{ $session->login_method }}</span>
-                        <span class="text-gray-400">{{ $session->last_activity_at }}</span>
+                    <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                        <span class="min-w-0 text-gray-700">
+                            {{ $session->ip_address }}, {{ $session->login_method }}
+                            <span class="block text-xs text-gray-400">zuletzt aktiv {{ $session->last_activity_at?->diffForHumans() }}</span>
+                        </span>
+                        <x-confirm-form :action="route('admin.sessions.destroy', $session)" message="Diese Sitzung widerrufen? Das Gerät wird sofort abgemeldet." label="Beenden" size="sm" icon="" />
                     </li>
                 @empty
                     <li class="px-4 py-6 text-center text-sm text-gray-400">Keine aktiven Sitzungen.</li>
                 @endforelse
             </ul>
+        </x-card>
+
+        <x-card title="Letzte Aktivität" :padding="false">
+            <ul class="divide-y divide-gray-100">
+                @forelse ($activity as $entry)
+                    <li class="flex items-baseline justify-between gap-3 px-4 py-2.5 text-sm">
+                        <span class="min-w-0 truncate text-gray-700">{{ \App\Support\AuditEventLabels::label($entry->event) }}</span>
+                        <span class="shrink-0 text-xs text-gray-400" title="{{ $entry->created_at?->format('d.m.Y H:i:s') }}">{{ $entry->created_at?->diffForHumans() }}</span>
+                    </li>
+                @empty
+                    <li class="px-4 py-6 text-center text-sm text-gray-400">Noch keine Einträge.</li>
+                @endforelse
+            </ul>
+            <div class="border-t border-gray-100 px-4 py-2.5 text-sm">
+                <a href="{{ route('admin.audit-log.index', ['user_id' => $user->id]) }}" class="text-laravel-700 hover:underline">Alles im Audit-Log</a>
+            </div>
         </x-card>
 
         <x-card title="Zwei-Faktor-Authentisierung"
