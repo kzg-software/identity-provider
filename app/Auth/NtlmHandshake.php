@@ -6,6 +6,9 @@ namespace App\Auth;
  * NTLM Type 1/2/3 wire-format helpers, ported byte-for-byte from the
  * reference implementation in auth-old/server/utils/ntlm.ts.
  *
+ * @deprecated Teil des veralteten NTLM-Endpunkts (NegotiateController). Ersetzt
+ * durch die echte Kerberos-Prüfung in App\Auth\Kerberos, wird entfernt.
+ *
  * IMPORTANT — this only PARSES the username/domain out of a Type 3 message.
  * It does NOT cryptographically verify the NTLM challenge/response against
  * the Domain Controller (that would require a Netlogon callback which this
@@ -14,7 +17,8 @@ namespace App\Auth;
  * This is therefore a "trust the Windows username the browser/OS reports"
  * mechanism, not full NTLM authentication — acceptable only on a trusted
  * internal network, which is why NegotiateController additionally restricts
- * this endpoint to private/internal source IPs.
+ * this endpoint to private/internal source IPs (inzwischen entfällt diese
+ * Einschränkung bewusst, siehe NegotiateController).
  */
 class NtlmHandshake
 {

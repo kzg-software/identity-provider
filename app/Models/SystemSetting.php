@@ -54,4 +54,16 @@ class SystemSetting extends Model
     {
         return static::bool('windows_sso_enabled', true);
     }
+
+    /**
+     * Ist der veraltete NTLM-Endpunkt (/auth/negotiate) noch erlaubt?
+     * Standard: an, damit bestehende Setups weiterlaufen. Wird in einer
+     * späteren Version entfernt.
+     *
+     * @deprecated Durch Kerberos ersetzt.
+     */
+    public static function ntlmLegacyEnabled(): bool
+    {
+        return static::bool('ntlm_legacy_enabled', true);
+    }
 }

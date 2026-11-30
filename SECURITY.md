@@ -70,9 +70,12 @@ dokumentiert, unter anderem:
 
 * die Signaturprüfung für das SAML-Redirect-Binding fehlt (POST-Binding wird
   geprüft und ist der empfohlene Weg)
-* der In-App-Endpunkt `/auth/negotiate` prüft den gemeldeten Windows-Namen
-  **nicht** kryptografisch gegen den Domain Controller (nur für abgeschottete
-  interne Netze gedacht; siehe `NegotiateController`)
+* der veraltete NTLM-Endpunkt `/auth/negotiate` prüft den gemeldeten
+  Windows-Namen **nicht** kryptografisch gegen den Domain Controller. Er ist
+  als veraltet markiert, lässt sich unter Administration, Kerberos abschalten
+  und wird in einer späteren Version entfernt. Die Kerberos-Anmeldung
+  (`/auth/kerberos`, siehe `docs/KERBEROS.md`) prüft das Ticket dagegen
+  vollständig und ist der empfohlene Weg
 * SAML-Assertion-Verschlüsselung ist vorbereitet, aber nicht fertig
 
 Meldungen zu diesen bekannten Punkten sind willkommen, gelten aber nicht als

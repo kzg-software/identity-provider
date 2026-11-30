@@ -3,18 +3,38 @@
 @section('install-content')
 <h2 class="text-base font-semibold text-gray-900 mb-1">Windows SSO (optional)</h2>
 <p class="text-sm text-gray-500 mb-4">
-    Damit angemeldete Windows-Benutzer ohne erneute Passworteingabe ins Portal kommen. Die eigentliche Prüfung
-    des Windows-Tickets übernimmt der Webserver (IIS, Apache oder ein vorgeschalteter Proxy). Er gibt den erkannten
-    Benutzernamen in der Variable <code class="bg-gray-100 px-1 rounded">REMOTE_USER</code> weiter
-    (zum Beispiel <code class="bg-gray-100 px-1 rounded">DOMAIN\jkinzig</code>). Das System sucht diesen Benutzer dann im
-    Verzeichnis aus dem vorherigen Schritt und meldet ihn an. Ist die Variable nicht gesetzt, erscheint einfach die
-    normale Anmeldeseite. Die folgenden Angaben können auch leer bleiben und später ergänzt werden.
+    Damit angemeldete Windows-Benutzer ohne erneute Passworteingabe ins Portal kommen. Das System prüft das
+    Kerberos-Ticket des Browsers selbst, dafür braucht es nur ein Dienstkonto, einen SPN und ein Keytab. Das Keytab
+    wird nach der Installation unter <strong>Administration, Kerberos</strong> hochgeladen. Alternativ kann ein Webserver
+    (IIS, Apache) die Prüfung übernehmen und den erkannten Benutzernamen in der Variable
+    <code class="bg-gray-100 px-1 rounded">REMOTE_USER</code> weitergeben. Ist nichts davon eingerichtet, erscheint einfach
+    die normale Anmeldeseite. Die folgenden Angaben können auch leer bleiben und später ergänzt werden.
 </p>
 
-<div x-data="{ open: 'iis' }" class="border border-gray-200 rounded-md divide-y divide-gray-200 mb-4">
+<div x-data="{ open: 'kerberos' }" class="border border-gray-200 rounded-md divide-y divide-gray-200 mb-4">
+    <div>
+        <button type="button" @click="open = (open === 'kerberos' ? null : 'kerberos')" class="w-full flex justify-between items-center px-4 py-3 text-sm font-medium text-gray-800 hover:bg-gray-50">
+            Kerberos direkt im System (empfohlen)
+            <svg class="h-4 w-4 transition-transform" :class="open === 'kerberos' && 'rotate-180'" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" /></svg>
+        </button>
+        <div x-show="open === 'kerberos'" x-cloak class="px-4 pb-4 text-sm text-gray-600 space-y-2">
+            <ol class="list-decimal pl-5 space-y-1">
+                <li>Dienstkonto anlegen, mit AES256: <code class="bg-gray-100 px-1 rounded">svc-auth</code></li>
+                <li>SPN registrieren: <code class="bg-gray-100 px-1 rounded">setspn -S HTTP/auth.domain.local DOMAIN\svc-auth</code></li>
+                <li>Keytab erzeugen:</li>
+            </ol>
+            <pre class="bg-gray-100 p-2 rounded text-xs overflow-x-auto">ktpass /princ HTTP/auth.domain.local@DOMAIN.LOCAL /mapuser DOMAIN\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab</pre>
+            <ol class="list-decimal pl-5 space-y-1" start="4">
+                <li>Unter Administration, Kerberos das Keytab hochladen.</li>
+                <li>Am Verzeichnis das Feld <strong>Kerberos Realm</strong> setzen (<code class="bg-gray-100 px-1 rounded">DOMAIN.LOCAL</code>, Großbuchstaben).</li>
+                <li>Den Server in der Intranetzone der Browser eintragen und dort <strong>Jetzt testen</strong> klicken.</li>
+            </ol>
+            <p>Die vollständige Anleitung steht in <code class="bg-gray-100 px-1 rounded">docs/KERBEROS.md</code>.</p>
+        </div>
+    </div>
     <div>
         <button type="button" @click="open = (open === 'iis' ? null : 'iis')" class="w-full flex justify-between items-center px-4 py-3 text-sm font-medium text-gray-800 hover:bg-gray-50">
-            IIS Windows Authentication
+            Alternative: IIS Windows Authentication
             <svg class="h-4 w-4 transition-transform" :class="open === 'iis' && 'rotate-180'" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" /></svg>
         </button>
         <div x-show="open === 'iis'" x-cloak class="px-4 pb-4 text-sm text-gray-600">
@@ -29,7 +49,7 @@
     </div>
     <div>
         <button type="button" @click="open = (open === 'apache' ? null : 'apache')" class="w-full flex justify-between items-center px-4 py-3 text-sm font-medium text-gray-800 hover:bg-gray-50">
-            Apache mit mod_auth_gssapi
+            Alternative: Apache mit mod_auth_gssapi
             <svg class="h-4 w-4 transition-transform" :class="open === 'apache' && 'rotate-180'" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" /></svg>
         </button>
         <div x-show="open === 'apache'" x-cloak class="px-4 pb-4 text-sm text-gray-600 space-y-2">
@@ -48,7 +68,7 @@
     </div>
     <div>
         <button type="button" @click="open = (open === 'nginx' ? null : 'nginx')" class="w-full flex justify-between items-center px-4 py-3 text-sm font-medium text-gray-800 hover:bg-gray-50">
-            Nginx mit SPNEGO/Kerberos
+            Alternative: Nginx mit SPNEGO-Modul
             <svg class="h-4 w-4 transition-transform" :class="open === 'nginx' && 'rotate-180'" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" /></svg>
         </button>
         <div x-show="open === 'nginx'" x-cloak class="px-4 pb-4 text-sm text-gray-600 space-y-2">
@@ -64,7 +84,7 @@
 </div>
 
 <p class="text-sm text-gray-500 mb-4">
-    Diese Werte werden unabhängig vom Webserver gebraucht: <strong>Service Principal Name (SPN)</strong>, zum Beispiel <code class="bg-gray-100 px-1 rounded">HTTP/auth.domain.local</code>,
+    Diese Werte werden in jedem Fall gebraucht: <strong>Service Principal Name (SPN)</strong>, zum Beispiel <code class="bg-gray-100 px-1 rounded">HTTP/auth.domain.local</code>,
     <strong>Kerberos-Realm</strong>, zum Beispiel <code class="bg-gray-100 px-1 rounded">DOMAIN.LOCAL</code>, der <strong>Hostname</strong> dieses Servers,
     eine <strong>Keytab-Datei</strong> (bei Apache und Linux) oder ein am Dienstkonto registrierter SPN (bei IIS), sowie der
     <strong>HTTP Principal</strong>, unter dem der Dienst im Active Directory eingetragen ist.

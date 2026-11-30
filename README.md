@@ -27,7 +27,7 @@ braucht. Kein Node, kein Build-Schritt, keine externen CDNs.
 **Anmeldung**
 
 - Lokale Konten, Active Directory und LDAP, auch mehrere Verzeichnisse gleichzeitig
-- Windows-Anmeldung (Kerberos): im Firmennetz ohne Passworteingabe
+- Windows-Anmeldung (Kerberos): im Firmennetz ohne Passworteingabe, das System prüft das Ticket selbst
 - Passkeys und Authenticator-Apps als zweiter Faktor oder ganz ohne Passwort
 - Vertrauenswürdige Geräte, Hinweis per E-Mail bei Anmeldung von einem neuen Gerät
 
@@ -334,20 +334,27 @@ empfohlen.
 - Unter **Rollen-Mapping** werden AD-Gruppen zu Rollen, zum Beispiel `admin`.
   Der lokale Administrator bleibt als Notzugang immer erhalten.
 
-Für die **Windows-Anmeldung** prüft der Webserver das Kerberos-Ticket und reicht
-den Benutzernamen als `REMOTE_USER` weiter. Das System sucht den Benutzer im AD,
-gleicht ihn ab und meldet ihn an.
+Für die **Windows-Anmeldung** prüft das System das Kerberos-Ticket des Browsers
+selbst. Dafür braucht es nur ein Dienstkonto, einen SPN und ein Keytab. Ein
+Webserver-Modul (IIS, Apache) ist nicht nötig, und ein Reverse Proxy davor ist
+unproblematisch. Das System sucht den Benutzer im AD, gleicht ihn ab und meldet
+ihn an.
 
-- **IIS:** Windows-Authentifizierung an, anonyme aus, `Negotiate` vor `NTLM`,
-  SPN registrieren (`setspn -S HTTP/auth.firma.local FIRMA\svc-auth`).
-- **Apache:** `mod_auth_gssapi` mit Keytab.
-- **nginx** kann kein Kerberos. Apache oder IIS davorstellen oder den
-  eingebauten Endpunkt `/auth/negotiate` nutzen. Der prüft den gemeldeten Namen
-  aber nicht gegen den Domain Controller und ist nur für abgeschottete Netze
-  gedacht.
+1. Dienstkonto mit AES256 anlegen, SPN registrieren
+   (`setspn -S HTTP/auth.firma.local FIRMA\svc-auth`).
+2. Keytab erzeugen
+   (`ktpass /princ HTTP/auth.firma.local@FIRMA.LOCAL /mapuser FIRMA\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab`).
+3. Unter **Administration, Kerberos** das Keytab hochladen und am Verzeichnis
+   das Feld **Kerberos Realm** (`FIRMA.LOCAL`) setzen.
+4. Server in die Intranetzone der Browser aufnehmen, dann dort **Jetzt testen**.
 
-Die ausführliche Anleitung mit Beispielkonfigurationen zeigt der
-Einrichtungsassistent im Schritt Windows-Anmeldung.
+Die vollständige Anleitung mit allen Werten, Browser-Einstellungen und
+Fehlersuche steht in [docs/KERBEROS.md](docs/KERBEROS.md).
+
+Der alte Endpunkt `/auth/negotiate` (NTLM) ist **veraltet** und wird in einer
+späteren Version abgeschaltet. Er prüft den gemeldeten Namen nicht gegen den
+Domain Controller. Er lässt sich unter **Administration, Kerberos** abschalten.
+Webserver, die `REMOTE_USER` setzen (IIS, Apache), funktionieren weiterhin.
 
 ## Betrieb
 
@@ -372,6 +379,7 @@ Einrichtungsassistent im Schritt Windows-Anmeldung.
 |---|---|
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Alle Installationswege im Detail, Reverse Proxy, Betrieb |
 | [`deploy/README.md`](deploy/README.md) | Installations- und Update-Skripte für eine eigene VM |
+| [`docs/KERBEROS.md`](docs/KERBEROS.md) | Kerberos-Anmeldung einrichten: Dienstkonto, SPN, Keytab, Browser, Fehlersuche |
 | [`docs/BACKUP.md`](docs/BACKUP.md) | Datensicherung und Wiederherstellung |
 | [`docs/INSTANZEN.md`](docs/INSTANZEN.md) | Umbenennen, Adresse ändern, Test- und Produktivinstanz |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Entwicklungsumgebung und Tests (`php artisan test`) |

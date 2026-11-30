@@ -513,9 +513,10 @@
                             <span>
                                 <span class="text-sm font-medium text-gray-900">Automatische Windows-Anmeldung aktiv</span>
                                 <span class="mt-1 block text-xs leading-relaxed text-gray-500">
-                                    Ist sie aktiv, werden Benutzer automatisch über ihr Windows-Konto angemeldet, sobald der
-                                    Webserver die Identität liefert. Ist sie aus, erscheint für alle die normale Anmeldeseite,
-                                    auch wenn der Webserver Windows-Authentifizierung macht.
+                                    Ist sie aktiv, werden Benutzer automatisch über ihr Windows-Konto angemeldet, per Kerberos
+                                    oder wenn der Webserver die Identität liefert. Ist sie aus, erscheint für alle die normale
+                                    Anmeldeseite. Kerberos richtest du unter
+                                    <a href="{{ route('admin.kerberos.index') }}" class="font-medium underline">Administration, Kerberos</a> ein.
                                 </span>
                             </span>
                         </label>

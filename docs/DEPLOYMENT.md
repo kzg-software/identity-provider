@@ -199,11 +199,20 @@ Ein Ordner pro Instanz, eine eigene `.env` mit eigenem `COMPOSE_PROJECT_NAME`,
 
 ## 1.10 Windows SSO im Docker Betrieb
 
-nginx im Container kann Kerberos nicht terminieren, genau wie ohne Docker. Zwei
-Optionen, identisch zum VM Betrieb:
+Die Anwendung prüft Kerberos Tickets selbst, der Container und ein Reverse Proxy
+davor brauchen dafür kein Modul. Nötig sind ein Dienstkonto, ein SPN und ein
+Keytab. Das Keytab laden Sie in der Administration unter **Kerberos** hoch oder
+Sie binden es als Datei ein (`KERBEROS_KEYTAB`, siehe `.env.docker.example`).
+Die vollständige Anleitung steht in [`KERBEROS.md`](KERBEROS.md).
 
-1. Einen Apache mit `mod_auth_gssapi` oder IIS ARR als Proxy vor den Container stellen. Er macht die Kerberos Prüfung und reicht `REMOTE_USER` als Header durch.
-2. Den eingebauten Endpunkt `/auth/negotiate` nutzen. Kein vorgeschalteter Kerberos Server nötig, er validiert nur den gemeldeten Namen. Bewusste Entscheidung, siehe `README.md`.
+Der Proxy muss den `Authorization` Header durchreichen und große Header erlauben
+(Kerberos Tickets sind oft über 8 KB). Das Image selbst ist darauf eingestellt,
+ein eigener vorgeschalteter nginx braucht `large_client_header_buffers 8 32k;`.
+
+Der alte Endpunkt `/auth/negotiate` (NTLM) ist veraltet, prüft den Namen nicht
+gegen den Domain Controller und wird in einer späteren Version entfernt.
+Webserver, die `REMOTE_USER` setzen (IIS, Apache `mod_auth_gssapi`), werden
+weiterhin unterstützt.
 
 ---
 

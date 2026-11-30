@@ -96,30 +96,57 @@
 @endpush
 @endif
 
-@if (! request()->boolean('manual') && ! $errors->any() && \App\Models\SystemSetting::windowsSsoEnabled())
+@php
+    // Kerberos zuerst. Der alte NTLM-Endpunkt (veraltet) ist nur noch Rückfall
+    // und wird in einer späteren Version entfernt.
+    $autoLoginEndpoints = array_values(array_filter([
+        app(\App\Auth\Kerberos\KerberosService::class)->isConfigured() ? route('auth.kerberos') : null,
+        \App\Models\SystemSetting::ntlmLegacyEnabled() ? route('auth.negotiate') : null,
+    ]));
+@endphp
+@if (! request()->boolean('manual') && ! $errors->any() && \App\Models\SystemSetting::windowsSsoEnabled() && $autoLoginEndpoints !== [])
 <script>
     (function () {
         var notice = document.getElementById('autoLoginNotice');
+        var endpoints = @json($autoLoginEndpoints, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
         notice.classList.remove('hidden');
 
-        fetch('{{ route('auth.negotiate') }}', {
-            method: 'GET',
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json' },
-        }).then(function (res) {
-            if (res.ok) {
-                return res.json().then(function (data) {
-                    if (data && data.success) {
-                        window.location.href = data.redirect || '{{ route('dashboard') }}';
-                        return;
-                    }
-                    notice.classList.add('hidden');
-                });
+        function giveUp() {
+            notice.classList.add('hidden');
+        }
+
+        function attempt(index) {
+            if (index >= endpoints.length) {
+                giveUp();
+                return;
             }
-            notice.classList.add('hidden');
-        }).catch(function () {
-            notice.classList.add('hidden');
-        });
+
+            fetch(endpoints[index], {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+            }).then(function (res) {
+                if (res.ok) {
+                    return res.json().then(function (data) {
+                        if (data && data.success) {
+                            window.location.href = data.redirect || '{{ route('dashboard') }}';
+                            return;
+                        }
+                        attempt(index + 1);
+                    });
+                }
+                // Abgelehnt (Workflow, Sperre) oder zu viele Versuche: nicht mit dem nächsten Verfahren weiterprobieren.
+                if (res.status === 403 || res.status === 429) {
+                    giveUp();
+                    return;
+                }
+                attempt(index + 1);
+            }).catch(function () {
+                attempt(index + 1);
+            });
+        }
+
+        attempt(0);
     })();
 </script>
 @endif

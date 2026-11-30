@@ -98,7 +98,17 @@ tail -f /var/log/nginx/error.log
 
 ## Windows SSO auf dieser Linux VM
 
-nginx kann Kerberos nicht selbst terminieren. Zwei Optionen:
+Die Anwendung prüft Kerberos Tickets selbst, nginx braucht dafür kein Modul. Sie
+brauchen ein Dienstkonto, einen SPN und ein Keytab, das Sie in der Administration
+unter **Kerberos** hochladen. Die vollständige Anleitung steht in
+[`docs/KERBEROS.md`](../docs/KERBEROS.md). Das vom Skript erzeugte nginx Vhost
+erlaubt bereits die großen Header, die Kerberos Tickets brauchen
+(`large_client_header_buffers 8 32k;`).
 
-1. Einen Apache mit `mod_auth_gssapi` als Reverse Proxy vor dieses nginx Setup stellen. Apache übernimmt die Kerberos Prüfung und reicht `REMOTE_USER` durch, die Middleware `WindowsSsoAuthenticate` verarbeitet das automatisch.
-2. Den eingebauten Endpunkt `/auth/negotiate` nutzen. Er ist für ein reines nginx Setup ohne vorgeschalteten Kerberos Server gebaut. Wichtig: dieses Verfahren prüft nur den vom Browser gemeldeten Windows Benutzernamen, nicht kryptografisch dessen Echtheit gegen den Domain Controller. Bewusst akzeptiert für dieses interne Netz, siehe Kommentar in `app/Http/Controllers/Auth/NegotiateController.php`.
+Liegt ein eigener Reverse Proxy davor, muss er den `Authorization` Header
+durchreichen und dieselben großen Header erlauben.
+
+Der alte Endpunkt `/auth/negotiate` (NTLM) ist veraltet. Er prüft nur den vom
+Browser gemeldeten Benutzernamen, nicht dessen Echtheit gegen den Domain
+Controller, und wird in einer späteren Version entfernt. Er lässt sich unter
+**Administration, Kerberos** abschalten.

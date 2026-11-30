@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Auth\Kerberos\KerberosService;
+use App\Directory\DirectoryResolver;
 use App\Directory\DirectoryTestService;
 use App\Http\Controllers\Controller;
 use App\Models\Directory;
 use App\Models\OidcKey;
 use App\Models\SamlCertificate;
+use App\Models\SystemSetting;
 use App\Models\UserSession;
 use App\Services\ExpiryWarningService;
 use Illuminate\Support\Facades\Cache;
@@ -34,7 +37,9 @@ class SystemStatusController extends Controller
             }),
             $this->checkScheduler(),
             $this->checkSessions(),
-            $this->check('Windows-SSO-Middleware', fn () => 'ok', 'Erwartet REMOTE_USER/AUTH_USER vom Webserver (IIS/Apache mod_auth_gssapi/Nginx SPNEGO); kein Login ohne echten Header.'),
+            $this->checkKerberos(),
+            $this->checkNtlmLegacy(),
+            $this->check('Windows-SSO über Webserver (REMOTE_USER)', fn () => 'ok', 'Optional: Erwartet REMOTE_USER/AUTH_USER vom Webserver (IIS/Apache mod_auth_gssapi); kein Login ohne echten Header.'),
             $this->checkOidcKey(),
             $this->checkSamlCertificate(),
         ];
@@ -64,6 +69,55 @@ class SystemStatusController extends Controller
         } catch (Throwable $e) {
             return ['label' => $label, 'status' => 'fail', 'detail' => $e->getMessage()];
         }
+    }
+
+    private function checkKerberos(): array
+    {
+        $label = 'Kerberos-Anmeldung';
+        $kerberos = app(KerberosService::class);
+        $loaded = $kerberos->load();
+
+        if ($loaded['keytab'] === null) {
+            // Ohne Keytab ist Kerberos schlicht nicht eingerichtet (optional).
+            return $loaded['source'] === null
+                ? ['label' => $label, 'status' => 'ok', 'detail' => 'Nicht eingerichtet (optional). Anleitung: docs/KERBEROS.md, Administration, Kerberos.']
+                : ['label' => $label, 'status' => 'fail', 'detail' => $loaded['error']];
+        }
+
+        if (! $kerberos->isConfigured()) {
+            return ['label' => $label, 'status' => 'fail', 'detail' => 'Das Keytab enthält keinen verwendbaren Schlüssel (AES256, AES128 oder RC4).'];
+        }
+
+        $unassigned = collect($loaded['keytab']->summary())
+            ->pluck('realm')->unique()
+            ->filter(fn (string $realm) => DirectoryResolver::resolveByKerberosRealm($realm) === null);
+
+        if ($unassigned->isNotEmpty()) {
+            return ['label' => $label, 'status' => 'warn', 'detail' => 'Zum Realm '.$unassigned->implode(', ').' gehört kein aktives Verzeichnis (Feld "Kerberos Realm" am Verzeichnis eintragen).'];
+        }
+
+        if ($loaded['keytab']->onlyLegacyKeys()) {
+            return ['label' => $label, 'status' => 'warn', 'detail' => 'Das Keytab enthält nur den veralteten Typ RC4. Mit AES256 neu erzeugen.'];
+        }
+
+        return ['label' => $label, 'status' => 'ok', 'detail' => implode(', ', $loaded['keytab']->principals())];
+    }
+
+    private function checkNtlmLegacy(): array
+    {
+        $label = 'NTLM-Endpunkt (veraltet)';
+
+        if (! SystemSetting::windowsSsoEnabled() || ! SystemSetting::ntlmLegacyEnabled()) {
+            return ['label' => $label, 'status' => 'ok', 'detail' => 'Aus.'];
+        }
+
+        return [
+            'label' => $label,
+            'status' => 'warn',
+            'detail' => app(KerberosService::class)->isConfigured()
+                ? 'Veraltet und unsicher: prüft den Windows-Namen nicht gegen den Domain Controller. Kerberos läuft, der Endpunkt kann unter Administration, Kerberos abgeschaltet werden.'
+                : 'Veraltet und unsicher: prüft den Windows-Namen nicht gegen den Domain Controller und wird in einer späteren Version entfernt. Auf Kerberos umstellen (docs/KERBEROS.md).',
+        ];
     }
 
     private function checkScheduler(): array

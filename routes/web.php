@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\DirectoryController;
 use App\Http\Controllers\Admin\GroupRoleMappingController;
 use App\Http\Controllers\Admin\ImpersonateController;
+use App\Http\Controllers\Admin\KerberosController as AdminKerberosController;
 use App\Http\Controllers\Admin\MailQueueController;
 use App\Http\Controllers\Admin\OidcKeyController;
 use App\Http\Controllers\Admin\ProviderController;
@@ -17,12 +18,13 @@ use App\Http\Controllers\Admin\SystemStatusController;
 use App\Http\Controllers\Admin\SystemUpdateController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\WorkflowController;
+use App\Http\Controllers\Auth\KerberosController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\NegotiateController;
-use App\Http\Controllers\Auth\WorkflowFlowController;
 use App\Http\Controllers\Auth\PasskeyLoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Auth\WorkflowFlowController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InstallController;
 use App\Http\Controllers\NotificationController;
@@ -91,6 +93,8 @@ Route::prefix('install')->name('install.')->group(function () {
     Route::post('finish', [InstallController::class, 'complete'])->name('complete');
 });
 
+Route::get('auth/kerberos', KerberosController::class)->name('auth.kerberos');
+// Veraltet (NTLM ohne Prüfung gegen den Domain Controller), wird entfernt.
 Route::get('auth/negotiate', NegotiateController::class)->name('auth.negotiate');
 
 // Seiten interaktiver Workflow-Bausteine (Hinweis, Nutzungsbedingungen, …)
@@ -214,6 +218,12 @@ Route::middleware('auth')->group(function () {
         Route::post('directories/{directory}/test-authenticate', [DirectoryController::class, 'testAuthenticate'])->name('directories.test-authenticate');
         Route::post('directories/{directory}/raw-query', [DirectoryController::class, 'rawQuery'])->name('directories.raw-query');
         Route::post('directories/{directory}/sync', [DirectoryController::class, 'sync'])->name('directories.sync');
+
+        Route::get('kerberos', [AdminKerberosController::class, 'index'])->name('kerberos.index');
+        Route::post('kerberos/keytab', [AdminKerberosController::class, 'upload'])->name('kerberos.upload');
+        Route::delete('kerberos/keytab', [AdminKerberosController::class, 'destroy'])->name('kerberos.destroy');
+        Route::put('kerberos/legacy', [AdminKerberosController::class, 'updateLegacy'])->name('kerberos.legacy');
+        Route::get('kerberos/probe', [AdminKerberosController::class, 'probe'])->name('kerberos.probe');
 
         Route::get('status', [SystemStatusController::class, 'index'])->name('status.index');
 
