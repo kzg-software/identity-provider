@@ -61,7 +61,7 @@
         }
     </script>
     <link href="{{ asset('vendor/fonts/figtree.css') }}" rel="stylesheet">
-    <script src="{{ asset('vendor/alpinejs/alpinejs-3.14.1.min.js') }}" defer></script>
+    <script src="{{ asset('vendor/alpinejs/alpinejs-3.17.5.min.js') }}" defer></script>
     <style>
         [x-cloak] { display: none !important; }
 
