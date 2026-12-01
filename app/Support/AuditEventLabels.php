@@ -116,6 +116,7 @@ class AuditEventLabels
         'admin.backup_auto_failed' => 'Automatische Sicherung fehlgeschlagen',
         'admin.backup_created' => 'Sicherung erstellt',
         'admin.backup_restored' => 'Sicherung wiederhergestellt',
+        'admin.backup_deleted' => 'Sicherung am Ziel gelöscht',
         'admin.directory_activated' => 'Verzeichnis aktiviert',
         'admin.directory_created' => 'Verzeichnis angelegt',
         'admin.directory_deactivated' => 'Verzeichnis deaktiviert',

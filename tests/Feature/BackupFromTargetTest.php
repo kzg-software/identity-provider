@@ -152,6 +152,37 @@ class BackupFromTargetTest extends TestCase
         ])->assertSessionHasErrors('current_password');
     }
 
+    public function test_a_backup_can_be_deleted_at_the_target_with_the_account_password(): void
+    {
+        File::put($this->dir.'/auth-sicherung-a.authbak', 'a');
+        File::put($this->dir.'/auth-sicherung-b.authbak', 'b');
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->deleteJson(route('admin.backups.target.destroy'), [
+            'file' => 'auth-sicherung-a.authbak', 'current_password' => 'falsch',
+        ])->assertOk()->assertJson(['ok' => false]);
+        $this->assertFileExists($this->dir.'/auth-sicherung-a.authbak');
+
+        $this->actingAs($admin)->deleteJson(route('admin.backups.target.destroy'), [
+            'file' => 'auth-sicherung-a.authbak', 'current_password' => 'Password123!',
+        ])->assertOk()->assertJson(['ok' => true]);
+
+        $this->assertFileDoesNotExist($this->dir.'/auth-sicherung-a.authbak');
+        $this->assertFileExists($this->dir.'/auth-sicherung-b.authbak');
+        $this->assertDatabaseHas('audit_logs', ['event' => 'admin.backup_deleted']);
+    }
+
+    public function test_only_listed_backups_can_be_deleted(): void
+    {
+        File::put($this->dir.'/notizen.txt', 'x');
+
+        $this->actingAs($this->admin())->deleteJson(route('admin.backups.target.destroy'), [
+            'file' => 'notizen.txt', 'current_password' => 'Password123!',
+        ])->assertOk()->assertJson(['ok' => false]);
+
+        $this->assertFileExists($this->dir.'/notizen.txt');
+    }
+
     public function test_the_page_offers_choosing_from_the_target(): void
     {
         $this->actingAs($this->admin())->get(route('admin.backups.index'))

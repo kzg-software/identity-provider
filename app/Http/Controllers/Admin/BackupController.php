@@ -240,6 +240,36 @@ class BackupController extends Controller
         ]);
     }
 
+    /**
+     * Löscht eine Sicherung am Ziel. Nur Dateien, die das Ziel selbst als
+     * Sicherung auflistet, und nur mit dem Kontopasswort.
+     */
+    public function destroyFromTarget(Request $request, BackupDestination $destination): JsonResponse
+    {
+        $request->validate(['file' => ['required', 'string'], 'current_password' => ['required', 'string']]);
+
+        $user = $request->user();
+        if (! $user->password || ! Hash::check($request->input('current_password'), $user->password)) {
+            return response()->json(['ok' => false, 'message' => 'Das Kontopasswort ist nicht korrekt.']);
+        }
+
+        try {
+            $entry = collect($destination->existingBackups())->firstWhere('name', basename((string) $request->input('file')));
+
+            if (! $entry) {
+                return response()->json(['ok' => false, 'message' => 'Diese Sicherung liegt nicht mehr am Ziel.']);
+            }
+
+            $destination->disk()->delete($entry['path']);
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'message' => 'Löschen am Ziel fehlgeschlagen: '.$e->getMessage()]);
+        }
+
+        AuditLog::record('admin.backup_deleted', $user, ['file' => $entry['name']]);
+
+        return response()->json(['ok' => true]);
+    }
+
     /** Wurde das Ziel überhaupt eingerichtet? Sonst die Meldung, was fehlt. */
     private function destinationProblem(BackupDestination $destination): ?string
     {

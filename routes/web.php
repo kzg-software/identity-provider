@@ -294,6 +294,7 @@ Route::middleware('auth')->group(function () {
         Route::post('backups/download', [BackupController::class, 'download'])->name('backups.download');
         Route::post('backups/restore', [BackupController::class, 'restore'])->name('backups.restore');
         Route::get('backups/available', [BackupController::class, 'available'])->name('backups.available');
+        Route::delete('backups/target', [BackupController::class, 'destroyFromTarget'])->middleware('throttle:10,1')->name('backups.target.destroy');
         Route::post('backups/inspect', [BackupController::class, 'inspect'])->middleware('throttle:10,1')->name('backups.inspect');
         Route::put('backups/auto', [BackupController::class, 'updateAuto'])->name('backups.auto.update');
         Route::post('backups/auto/run', [BackupController::class, 'runAuto'])->name('backups.auto.run');

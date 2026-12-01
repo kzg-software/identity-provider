@@ -75,6 +75,7 @@
         <div x-data="backupRestore({
                  availableUrl: @js(route('admin.backups.available')),
                  inspectUrl: @js(route('admin.backups.inspect')),
+                 deleteUrl: @js(route('admin.backups.target.destroy')),
                  source: @js(old('source', 'target')),
                  file: @js(old('file', '')),
                  failed: @js($restoreFailed),
@@ -113,9 +114,8 @@
                         </div>
                         <ul x-show="files.length" x-cloak class="max-h-72 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200">
                             <template x-for="(f, i) in files" :key="f.name">
-                                <li>
-                                    <button type="button" @click="choose(f.name)" class="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-gray-50"
-                                            :class="file === f.name ? 'bg-gray-50 ring-1 ring-inset ring-laravel-500' : ''">
+                                <li class="flex items-center" :class="file === f.name ? 'bg-gray-50 ring-1 ring-inset ring-laravel-500' : ''">
+                                    <button type="button" @click="choose(f.name)" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-gray-50">
                                         <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border"
                                               :class="file === f.name ? 'border-laravel-600 bg-laravel-600' : 'border-gray-300'">
                                             <span class="h-1.5 w-1.5 rounded-full bg-white" x-show="file === f.name"></span>
@@ -129,9 +129,34 @@
                                         </span>
                                         <span x-show="i === 0" class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">Neueste</span>
                                     </button>
+                                    <button type="button" @click="askDelete(f.name)" title="Diese Sicherung am Ziel löschen" aria-label="Löschen"
+                                            class="mr-2 shrink-0 rounded-md p-2 text-gray-400 hover:bg-red-50 hover:text-red-600">
+                                        <x-icon name="trash" class="h-4 w-4" />
+                                    </button>
                                 </li>
                             </template>
                         </ul>
+
+                        {{-- Löschen bestätigen --}}
+                        <div x-show="deleting" x-cloak class="mt-3 space-y-3 rounded-md border border-red-200 bg-red-50 px-4 py-3">
+                            <p class="text-sm text-red-800">
+                                <strong class="font-medium" x-text="deleting"></strong> wird am Ziel endgültig gelöscht.
+                                <span x-show="files.length === 1" class="font-medium">Das ist die einzige Sicherung.</span>
+                            </p>
+                            <div class="flex flex-wrap items-end gap-3">
+                                <div class="min-w-[14rem]">
+                                    <label class="mb-1 block text-xs font-medium text-red-800">Dein Kontopasswort</label>
+                                    <input type="password" x-model="delPassword" autocomplete="current-password" @keydown.enter.prevent="confirmDelete()"
+                                           class="block w-full rounded-md border border-red-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-red-500 focus:ring-red-500">
+                                </div>
+                                <x-button type="button" variant="danger" size="sm" @click="confirmDelete()" x-bind:disabled="delBusy || delPassword === ''">
+                                    <span x-show="! delBusy">Endgültig löschen</span>
+                                    <span x-show="delBusy" x-cloak>Löscht …</span>
+                                </x-button>
+                                <button type="button" @click="deleting = ''" class="text-sm text-gray-600 hover:text-gray-900">Abbrechen</button>
+                            </div>
+                            <p x-show="delError" x-cloak class="text-sm font-medium text-red-700" x-text="delError"></p>
+                        </div>
                     </div>
 
                     {{-- Hochladen --}}
@@ -436,6 +461,36 @@
                     this.listError = 'Das Ziel konnte nicht gelesen werden.';
                 } finally {
                     this.loading = false;
+                }
+            },
+
+            deleting: '',
+            delPassword: '',
+            delError: '',
+            delBusy: false,
+
+            askDelete(name) { this.deleting = name; this.delPassword = ''; this.delError = ''; },
+
+            async confirmDelete() {
+                this.delBusy = true;
+                this.delError = '';
+                try {
+                    const r = await fetch(cfg.deleteUrl, {
+                        method: 'DELETE', credentials: 'same-origin',
+                        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': this.$refs.form.querySelector('[name=_token]').value },
+                        body: JSON.stringify({ file: this.deleting, current_password: this.delPassword }),
+                    });
+                    if (r.status === 429) { this.delError = 'Zu viele Versuche. Bitte eine Minute warten.'; return; }
+                    const j = await r.json();
+                    if (! j.ok) { this.delError = j.message || 'Das Löschen hat nicht geklappt.'; return; }
+                    this.files = this.files.filter(f => f.name !== this.deleting);
+                    if (this.file === this.deleting) { this.file = ''; this.reset(); }
+                    this.deleting = '';
+                    window.dispatchEvent(new CustomEvent('backups-counted', { detail: this.files.length }));
+                } catch (e) {
+                    this.delError = 'Das Löschen konnte nicht ausgeführt werden.';
+                } finally {
+                    this.delBusy = false;
                 }
             },
 
