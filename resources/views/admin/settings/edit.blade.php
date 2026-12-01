@@ -2,6 +2,7 @@
 
 @php
     $sections = [
+        ['id' => 'overview', 'label' => 'Überblick', 'desc' => 'Sicherheits-Check, letzte Änderungen, Sichern'],
         ['id' => 'general', 'label' => 'Allgemein', 'desc' => 'Name, Adresse, Zeitzone, Sprache'],
         ['id' => 'appearance', 'label' => 'Aussehen', 'desc' => 'Farbe, Symbol, Banner, Anmeldeseite'],
         ['id' => 'security', 'label' => 'Sicherheit', 'desc' => 'Passwörter, Sperre, Zwei-Faktor, Passkeys'],
@@ -9,6 +10,8 @@
         ['id' => 'audit', 'label' => 'Audit-Log', 'desc' => 'Aufbewahrung und Weiterleitung'],
         ['id' => 'maintenance', 'label' => 'Wartung', 'desc' => 'System für Benutzer sperren'],
     ];
+    $sectionLabels = collect($sections)->pluck('label', 'id')->all();
+    $okCount = collect($checks)->where('status', 'ok')->count();
 
     $mailEnabled = ($settings['mail_enabled'] ?? '0') === '1';
     $maintenanceOn = ($settings['maintenance_mode'] ?? '0') === '1';
@@ -17,7 +20,9 @@
     $usesHttps = str_starts_with((string) ($settings['base_url'] ?? ''), 'https://');
 
     // Kurzstatus je Abschnitt, wird in der Navigation angezeigt.
+    $warnCount = collect($checks)->where('status', 'warn')->count();
     $sectionStatus = [
+        'overview' => $warnCount > 0 ? [$warnCount.' offen', 'amber'] : null,
         'email' => $mailEnabled
             ? ($mailConfigured ? ['Aktiv', 'green'] : ['Unvollständig', 'amber'])
             : ['Aus', 'gray'],
@@ -55,8 +60,63 @@
     x-data="{
         tab: (() => {
             @if ($errorSections->isNotEmpty()) return @js($errorSections->first()); @endif
-            try { return localStorage.getItem('idp_settings_tab') || 'general'; } catch (e) { return 'general'; }
+            try { return localStorage.getItem('idp_settings_tab') || 'overview'; } catch (e) { return 'overview'; }
         })(),
+        query: '',
+        index: null,
+        importNote: '',
+        sectionLabels: @js($sectionLabels),
+        buildIndex() {
+            if (this.index) return;
+            this.index = [...document.querySelectorAll('[data-tab] [data-label], [data-tab] [data-find]')].map(el => ({
+                el,
+                tab: el.closest('[data-tab]').dataset.tab,
+                label: el.dataset.label || el.dataset.find,
+                text: (el.textContent || '').replace(/\s+/g, ' ').toLowerCase(),
+            }));
+        },
+        get results() {
+            const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
+            if (! words.length) return [];
+            this.buildIndex();
+            return this.index.filter(i => words.every(w => i.text.includes(w) || i.label.toLowerCase().includes(w))).slice(0, 8);
+        },
+        go(item) {
+            this.tab = item.tab;
+            this.query = '';
+            this.$nextTick(() => {
+                item.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                item.el.classList.add('ring-2', 'ring-laravel-500', 'ring-offset-4', 'rounded-md');
+                setTimeout(() => item.el.classList.remove('ring-2', 'ring-laravel-500', 'ring-offset-4'), 1800);
+            });
+        },
+        setField(name, value) {
+            const el = this.$refs.form.querySelector('[name=\'' + name + '\']:not([type=hidden])');
+            if (! el) return false;
+            if (el.type === 'checkbox') el.checked = String(value) === '1';
+            else el.value = value;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        },
+        preset(values) {
+            Object.entries(values).forEach(([k, v]) => this.setField(k, v));
+        },
+        importFile(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (! file) return;
+            file.text().then(text => {
+                let data;
+                try { data = JSON.parse(text); } catch (e) { data = null; }
+                if (! data || data.format !== 'auth-settings' || typeof data.settings !== 'object') {
+                    this.importNote = 'Das ist keine Einstellungsdatei dieses Systems.';
+                    return;
+                }
+                const applied = Object.entries(data.settings).filter(([k, v]) => this.setField(k, v ?? '')).length;
+                this.importNote = applied + ' Einstellungen übernommen. Sie sind noch nicht gespeichert: Prüfe unten „Was wurde geändert?“ und klicke auf Speichern.';
+            });
+        },
         dirty: false,
         saving: false,
         showChanges: false,
@@ -132,6 +192,23 @@
              window.addEventListener('beforeunload', e => { if (dirty && ! saving) { e.preventDefault(); e.returnValue = ''; } })"
     x-cloak
 >
+    {{-- Einstellung suchen --}}
+    <div class="relative mb-5 max-w-md" @click.outside="query = ''" @keydown.escape="query = ''">
+        <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+        <input type="search" x-model="query" @focus="buildIndex()" placeholder="Einstellung suchen, z. B. Passwort, Logo, Zeitzone"
+               aria-label="Einstellung suchen"
+               class="block w-full rounded-md border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm text-gray-900 shadow-sm focus:border-laravel-500 focus:ring-laravel-500">
+        <ul x-show="query.trim() !== ''" x-cloak class="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-gray-200 bg-white shadow-lg">
+            <template x-for="r in results" :key="r.label + r.tab">
+                <li><button type="button" @click="go(r)" class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50">
+                    <span class="text-gray-900" x-text="r.label"></span>
+                    <span class="shrink-0 text-xs text-gray-500" x-text="sectionLabels[r.tab]"></span>
+                </button></li>
+            </template>
+            <li x-show="results.length === 0" class="px-3 py-2 text-sm text-gray-500">Nichts gefunden.</li>
+        </ul>
+    </div>
+
     {{-- Mobile: Abschnittswahl --}}
     <div class="mb-5 flex gap-2 overflow-x-auto pb-1 lg:hidden">
         @foreach ($sections as $s)
@@ -173,8 +250,72 @@
                 @csrf
                 @method('PUT')
 
+                {{-- ===== Überblick ===== --}}
+                <div x-show="tab === 'overview'" data-tab="overview" class="space-y-6">
+                    {{-- Sicherheits-Check --}}
+                    <x-card title="Sicherheits-Check" icon="shield-check"
+                            description="{{ $okCount }} von {{ count($checks) }} Punkten sind in Ordnung. Die Hinweise sind Empfehlungen, nichts davon ist ein Fehler.">
+                        <ul class="divide-y divide-gray-100">
+                            @foreach ($checks as $check)
+                                <li class="flex flex-wrap items-start gap-3 py-3 first:pt-0 last:pb-0">
+                                    <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full {{ ['ok' => 'bg-emerald-100 text-emerald-700', 'hint' => 'bg-gray-100 text-gray-500', 'warn' => 'bg-amber-100 text-amber-700'][$check['status']] }}">
+                                        <x-icon :name="$check['status'] === 'ok' ? 'check' : 'warning'" class="h-3 w-3" />
+                                    </span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-sm font-medium text-gray-900">{{ $check['title'] }}</p>
+                                        <p class="text-xs text-gray-500">{{ $check['text'] }}</p>
+                                    </div>
+                                    @if ($check['status'] !== 'ok')
+                                        @if (! empty($check['url']))
+                                            <a href="{{ $check['url'] }}" class="text-sm font-medium text-laravel-600 hover:text-laravel-700">{{ $check['action'] }}</a>
+                                        @else
+                                            <button type="button" @click="tab = '{{ $check['section'] }}'" class="text-sm font-medium text-laravel-600 hover:text-laravel-700">{{ $check['action'] }}</button>
+                                        @endif
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    </x-card>
+
+                    {{-- Zuletzt geändert --}}
+                    <x-card title="Zuletzt geändert" description="Wer hat wann an den Einstellungen gedreht.">
+                        @if ($recent->isEmpty())
+                            <p class="text-sm text-gray-500">Seit der Einrichtung wurde nichts geändert.</p>
+                        @else
+                            <ul class="divide-y divide-gray-100 text-sm">
+                                @foreach ($recent as $entry)
+                                    <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0">
+                                        <span class="min-w-0">
+                                            <span class="font-medium text-gray-900">{{ $entry['user'] }}</span>
+                                            <span class="text-gray-500">{{ $entry['what'] }}</span>
+                                        </span>
+                                        <span class="shrink-0 text-xs text-gray-400" title="{{ $entry['at']->format('d.m.Y H:i') }}">{{ $entry['at']->diffForHumans() }}</span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                        <a href="{{ route('admin.audit-log.index', ['event' => 'admin.settings_updated']) }}" class="mt-3 inline-block text-sm font-medium text-laravel-600 hover:text-laravel-700">Alle Änderungen im Audit-Log</a>
+                    </x-card>
+
+                    {{-- Sichern und übertragen --}}
+                    <x-card title="Einstellungen sichern und übertragen"
+                            description="Nützlich, um ein Testsystem und das Hauptsystem gleich einzustellen. Enthalten sind Allgemeines, Aussehen und Sicherheit. Nicht enthalten: Bilder, E-Mail-Zugang, Basis-URL und Wartungsmodus.">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <x-button tag="a" href="{{ route('admin.settings.export') }}" variant="secondary" size="sm">
+                                <x-icon name="download" class="h-4 w-4" />Als Datei herunterladen
+                            </x-button>
+                            <label class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                                Datei laden …
+                                <input type="file" accept="application/json,.json" class="sr-only" @change="importFile($event)">
+                            </label>
+                        </div>
+                        <p x-show="importNote" x-cloak class="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" x-text="importNote"></p>
+                        <p class="mt-3 text-xs text-gray-500">Beim Laden wird nichts gespeichert. Die Werte landen nur im Formular, und du siehst unten, was sich ändern würde.</p>
+                    </x-card>
+                </div>
+
                 {{-- ===== Allgemein ===== --}}
-                <div x-show="tab === 'general'">
+                <div x-show="tab === 'general'" data-tab="general">
                     <x-card title="Allgemein" description="Name, Adresse und grundlegendes Verhalten.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Systemname" hint="Erscheint im Kopfbereich, im Browser-Tab und auf der Anmeldeseite.">
@@ -217,8 +358,16 @@
                 </div>
 
                 {{-- ===== Erscheinungsbild ===== --}}
-                <div x-show="tab === 'appearance'" class="space-y-6">
-                    <x-card title="Vorschau" description="So wirken die Einstellungen auf Kopfbereich und Anmeldeseite. Ein hochgeladenes Banner ersetzt das Symbol.">
+                <div x-show="tab === 'appearance'" data-tab="appearance" class="space-y-6">
+                    <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Springen zu">
+                        <span class="text-gray-400">Springen zu:</span>
+                        <a href="#a-vorschau" class="text-laravel-600 hover:text-laravel-700">Vorschau</a>
+                        <a href="#a-marke" class="text-laravel-600 hover:text-laravel-700">Farbe &amp; Symbol</a>
+                        <a href="#a-login" class="text-laravel-600 hover:text-laravel-700">Anmeldeseite</a>
+                        <a href="#a-erweitert" class="text-laravel-600 hover:text-laravel-700">Erweitert</a>
+                        <a href="#bilder" class="text-laravel-600 hover:text-laravel-700">Bilder</a>
+                    </nav>
+                    <x-card id="a-vorschau" title="Vorschau" description="So wirken die Einstellungen auf Kopfbereich und Anmeldeseite. Ein hochgeladenes Banner ersetzt das Symbol.">
                         <div class="overflow-hidden rounded-lg border border-gray-200">
                             {{-- Kopfbereich --}}
                             <div class="flex items-center gap-2 border-b border-gray-200 bg-white px-3 py-2.5">
@@ -254,22 +403,7 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Banner-Größe" description="Skaliert ein hochgeladenes Banner (auch SVG). Die Breite folgt dem Seitenverhältnis. Leer lassen für die Standardgröße.">
-                        <div class="divide-y divide-gray-100">
-                            <x-setting-row label="Höhe im Kopfbereich" hint="In Pixeln, 16 bis 96. Standard: 32.">
-                                <x-input type="number" name="logo_height_header" min="16" max="96" step="1" x-model="logoHeaderH"
-                                         value="{{ old('logo_height_header', $settings['logo_height_header']) }}" placeholder="32" class="!w-28" />
-                                @error('logo_height_header')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                            </x-setting-row>
-                            <x-setting-row label="Höhe auf der Anmeldeseite" hint="In Pixeln, 24 bis 240. Standard: bis zu 56.">
-                                <x-input type="number" name="logo_height_login" min="24" max="240" step="1" x-model="logoLoginH"
-                                         value="{{ old('logo_height_login', $settings['logo_height_login']) }}" placeholder="56" class="!w-28" />
-                                @error('logo_height_login')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                            </x-setting-row>
-                        </div>
-                    </x-card>
-
-                    <x-card title="Farbe & Symbol">
+                    <x-card id="a-marke" title="Farbe & Symbol">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Akzentfarbe" hint="Wird systemweit für Schaltflächen, Links und Hervorhebungen verwendet.">
                                 <div class="flex flex-wrap items-center gap-3">
@@ -302,27 +436,6 @@
                                 </div>
                             </x-setting-row>
 
-                            <x-setting-row label="Titel auf der Anmeldeseite" hint="Der Text unter dem Symbol über dem Anmeldeformular.">
-                                <div class="space-y-2">
-                                    <x-select name="login_title_mode" x-model="loginMode" class="!w-64">
-                                        <option value="default">Systemnamen anzeigen</option>
-                                        <option value="hidden">Ausblenden</option>
-                                        <option value="custom">Eigener Text</option>
-                                    </x-select>
-                                    <x-input type="text" name="login_title_text" maxlength="255" x-model="loginText"
-                                             x-show="loginMode === 'custom'"
-                                             value="{{ old('login_title_text', $settings['login_title_text']) }}"
-                                             placeholder="z. B. Willkommen" class="!w-64" />
-                                </div>
-                            </x-setting-row>
-
-                            <x-setting-row label="Layout der Anmeldeseite" hint="„Geteilt&quot; zeigt links eine große Fläche mit Marke und Hintergrundbild, rechts das Formular. Ohne Hintergrundbild wird dort ein Farbverlauf in der Akzentfarbe angezeigt.">
-                                <x-select name="login_layout" class="!w-64">
-                                    <option value="centered" @selected(old('login_layout', $settings['login_layout'] ?: 'centered') === 'centered')>Zentriert (Standard)</option>
-                                    <option value="split" @selected(old('login_layout', $settings['login_layout'] ?: 'centered') === 'split')>Geteilt</option>
-                                </x-select>
-                            </x-setting-row>
-
                             <x-setting-row label="Titel im Kopfbereich" hint="Der Text neben dem Symbol in der Administration und im Portal.">
                                 <div class="space-y-2">
                                     <x-select name="header_title_mode" x-model="headerMode" class="!w-64">
@@ -341,9 +454,30 @@
 
                     @php($bgCount = count($loginBackgroundPaths))
                     @php($cssScope = old('custom_css_scope', $settings['custom_css_scope'] ?: 'login'))
-                    <x-card title="Hintergrund der Anmeldeseite"
-                            description="Die Bilder selbst lädst du weiter unten unter „Bilder“ hoch. Mit mehreren Bildern kann der Hintergrund wechseln.">
+                    <x-card id="a-login" title="Anmeldeseite"
+                            description="Titel, Layout und Hintergrund. Die Bilder selbst lädst du weiter unten unter „Bilder“ hoch.">
                         <div class="divide-y divide-gray-100">
+                            <x-setting-row label="Titel" hint="Der Text unter dem Symbol über dem Anmeldeformular.">
+                                <div class="space-y-2">
+                                    <x-select name="login_title_mode" x-model="loginMode" class="!w-64">
+                                        <option value="default">Systemnamen anzeigen</option>
+                                        <option value="hidden">Ausblenden</option>
+                                        <option value="custom">Eigener Text</option>
+                                    </x-select>
+                                    <x-input type="text" name="login_title_text" maxlength="255" x-model="loginText"
+                                             x-show="loginMode === 'custom'"
+                                             value="{{ old('login_title_text', $settings['login_title_text']) }}"
+                                             placeholder="z. B. Willkommen" class="!w-64" />
+                                </div>
+                            </x-setting-row>
+
+                            <x-setting-row label="Layout" hint="„Geteilt“ zeigt links eine große Fläche mit Marke und Hintergrundbild, rechts das Formular. Ohne Hintergrundbild wird dort ein Farbverlauf in der Akzentfarbe angezeigt.">
+                                <x-select name="login_layout" class="!w-64">
+                                    <option value="centered" @selected(old('login_layout', $settings['login_layout'] ?: 'centered') === 'centered')>Zentriert (Standard)</option>
+                                    <option value="split" @selected(old('login_layout', $settings['login_layout'] ?: 'centered') === 'split')>Geteilt</option>
+                                </x-select>
+                            </x-setting-row>
+
                             <x-setting-row label="Welches Bild wird gezeigt?"
                                            hint="Bei nur einem hinterlegten Bild ist die Auswahl egal.">
                                 <div class="space-y-2">
@@ -386,7 +520,22 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Eigenes CSS"
+                    <x-card id="a-erweitert" data-find="Banner-Größe" title="Banner-Größe" description="Skaliert ein hochgeladenes Banner (auch SVG). Die Breite folgt dem Seitenverhältnis. Leer lassen für die Standardgröße.">
+                        <div class="divide-y divide-gray-100">
+                            <x-setting-row label="Höhe im Kopfbereich" hint="In Pixeln, 16 bis 96. Standard: 32.">
+                                <x-input type="number" name="logo_height_header" min="16" max="96" step="1" x-model="logoHeaderH"
+                                         value="{{ old('logo_height_header', $settings['logo_height_header']) }}" placeholder="32" class="!w-28" />
+                                @error('logo_height_header')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            </x-setting-row>
+                            <x-setting-row label="Höhe auf der Anmeldeseite" hint="In Pixeln, 24 bis 240. Standard: bis zu 56.">
+                                <x-input type="number" name="logo_height_login" min="24" max="240" step="1" x-model="logoLoginH"
+                                         value="{{ old('logo_height_login', $settings['logo_height_login']) }}" placeholder="56" class="!w-28" />
+                                @error('logo_height_login')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            </x-setting-row>
+                        </div>
+                    </x-card>
+
+                    <x-card data-find="Eigenes CSS" title="Eigenes CSS"
                             description="Für Anpassungen, die es nicht als Einstellung gibt. Wird nach den eingebauten Stilen geladen und überschreibt sie.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Gilt für" hint="Auf „Überall“ wirkt das CSS auch in der Administration. Ein fehlerhafter Stil kann sie dann unbedienbar machen.">
@@ -411,8 +560,32 @@
                 </div>
 
                 {{-- ===== Sicherheit ===== --}}
-                <div x-show="tab === 'security'" class="space-y-6">
-                    <x-card title="Passwort-Richtlinie"
+                <div x-show="tab === 'security'" data-tab="security" class="space-y-6">
+                    {{-- Vorlagen --}}
+                    <div class="rounded-lg border border-gray-200 bg-white p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-semibold text-gray-900">Schnell einstellen</h3>
+                                <p class="mt-0.5 text-sm text-gray-500">Setzt Passwort-Regeln und Sperre auf passende Werte. Du kannst danach alles einzeln anpassen und musst zum Übernehmen speichern.</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                        @click="preset({ password_min_length: 10, password_require_mixed_case: 0, password_require_number: 1, password_require_symbol: 0, password_check_pwned: 0, login_max_attempts: 5, login_lockout_minutes: 1 })">
+                                    Einfach
+                                </button>
+                                <button type="button" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                        @click="preset({ password_min_length: 12, password_require_mixed_case: 1, password_require_number: 1, password_require_symbol: 0, password_check_pwned: 1, login_max_attempts: 5, login_lockout_minutes: 10 })">
+                                    Empfohlen
+                                </button>
+                                <button type="button" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                        @click="preset({ password_min_length: 14, password_require_mixed_case: 1, password_require_number: 1, password_require_symbol: 1, password_check_pwned: 1, login_max_attempts: 5, login_lockout_minutes: 30 })">
+                                    Streng
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <x-card data-find="Passwort-Richtlinie" title="Passwort-Richtlinie"
                             description="Gilt für lokale Konten: beim Anlegen, beim Zurücksetzen durch einen Administrator und bei der Einrichtung. Verzeichnis-Konten sind nicht betroffen.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Mindestlänge">
@@ -452,7 +625,7 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Anmelde-Sperre"
+                    <x-card data-find="Anmelde-Sperre" title="Anmelde-Sperre"
                             description="Schützt die Anmeldeseite gegen automatisiertes Durchprobieren. Zählt pro Benutzername und IP-Adresse.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Fehlversuche bis zur Sperre">
@@ -469,7 +642,7 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Zwei-Faktor: vertraute Geräte und Geräte-Meldung"
+                    <x-card data-find="Zwei-Faktor, vertraute Geräte" title="Zwei-Faktor: vertraute Geräte und Geräte-Meldung"
                             description="Steuert das Merken von Geräten auf der Zwei-Faktor-Seite und die einmalige E-Mail bei Anmeldung von einem neuen Gerät.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Vertrautes Gerät anbieten"
@@ -500,7 +673,7 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Passkeys (WebAuthn / FIDO2)"
+                    <x-card data-find="Passkeys (WebAuthn / FIDO2)" title="Passkeys (WebAuthn / FIDO2)"
                             description="Passkeys richtet jeder Benutzer selbst unter Profil, Sicherheit ein – als zweiter Faktor und, wenn hier erlaubt, für die passwortlose Anmeldung.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Passwortlose Anmeldung (lokale Konten)"
@@ -526,8 +699,8 @@
                 </div>
 
                 {{-- ===== E-Mail ===== --}}
-                <div x-show="tab === 'email'" class="space-y-6">
-                    <x-card title="E-Mail-Versand" description="Damit verschickt das System „Passwort vergessen“, Warnungen bei neuen Geräten und andere Benachrichtigungen.">
+                <div x-show="tab === 'email'" data-tab="email" class="space-y-6">
+                    <x-card data-find="E-Mail-Versand (Server, Absender, Testnachricht)" title="E-Mail-Versand" description="Damit verschickt das System „Passwort vergessen“, Warnungen bei neuen Geräten und andere Benachrichtigungen.">
                         <div class="space-y-6"
                              x-data="{
                                 on: {{ old('mail_enabled', $settings['mail_enabled'] ?? '0') === '1' ? 'true' : 'false' }},
@@ -688,7 +861,7 @@
                 </div>
 
                 {{-- ===== Protokoll ===== --}}
-                <div x-show="tab === 'audit'" class="space-y-6">
+                <div x-show="tab === 'audit'" data-tab="audit" class="space-y-6">
                     <x-card title="Aufbewahrung"
                             description="Ältere Audit-Log-Einträge werden nachts automatisch gelöscht. Die vollständige Historie lässt sich vorher über den Export auf der Audit-Log-Seite sichern.">
                         <x-setting-row label="Aufbewahrungsfrist" hint="Anzahl Tage, die ein Eintrag behalten wird. 0 = unbegrenzt aufbewahren.">
@@ -700,7 +873,7 @@
                         </x-setting-row>
                     </x-card>
 
-                    <x-card title="Weiterleitung an Syslog / SIEM"
+                    <x-card data-find="Weiterleitung an Syslog / SIEM" title="Weiterleitung an Syslog / SIEM"
                             description="Sendet jedes Audit-Ereignis zusätzlich als JSON-Zeile per Syslog an einen externen Empfänger (z. B. Graylog, Splunk, Wazuh, rsyslog). Die lokale Speicherung bleibt unverändert.">
                         <div class="space-y-4"
                              x-data="{ on: {{ old('audit_forward_enabled', $settings['audit_forward_enabled'] ?? '0') === '1' ? 'true' : 'false' }} }">
@@ -733,8 +906,8 @@
                 </div>
 
                 {{-- ===== Wartung ===== --}}
-                <div x-show="tab === 'maintenance'">
-                    <x-card title="Wartungsmodus (gesamtes System)"
+                <div x-show="tab === 'maintenance'" data-tab="maintenance">
+                    <x-card data-find="Wartungsmodus" title="Wartungsmodus (gesamtes System)"
                             description="Ist er aktiv, sieht jeder eine Wartungsseite. Lokale Administratoren und die unten freigegebenen Benutzer kommen weiterhin rein, die Anmeldeseite bleibt für alle erreichbar.">
                         <div class="space-y-4">
                             <label class="flex cursor-pointer items-start gap-3">
@@ -795,12 +968,12 @@
             </form>
 
             {{-- ===== Bilder (eigene Formulare, außerhalb des Einstellungsformulars) ===== --}}
-            <div x-show="tab === 'appearance'" id="bilder" class="space-y-6">
+            <div x-show="tab === 'appearance'" data-tab="appearance" id="bilder" class="space-y-6">
                 <div>
                     <h2 class="text-sm font-semibold text-gray-900">Bilder</h2>
                     <p class="mt-1 text-sm text-gray-500">Banner, Favicon und Hintergründe werden sofort beim Hochladen gespeichert, ohne dass du oben auf „Speichern“ klicken musst.</p>
                 </div>
-                <x-card title="Banner (Logo)"
+                <x-card data-find="Banner (Logo) hochladen" title="Banner (Logo)"
                         description="Ersetzt das Symbol im Kopfbereich und auf der Anmeldeseite. Am besten ein PNG oder SVG mit durchsichtigem Hintergrund.">
                     @if ($logoPath)
                         <div class="mb-4 flex items-center gap-4">
@@ -820,7 +993,7 @@
                     </form>
                 </x-card>
 
-                <x-card title="Favicon" description="Das kleine Symbol im Browser-Tab.">
+                <x-card data-find="Favicon hochladen" title="Favicon" description="Das kleine Symbol im Browser-Tab.">
                     @if ($faviconPath)
                         <div class="mb-4 flex items-center gap-4">
                             <img src="{{ $storage->url($faviconPath) }}" alt="Aktuelles Favicon" class="h-8 w-8 rounded-md border border-gray-200 object-contain p-1">
@@ -840,7 +1013,7 @@
                     </form>
                 </x-card>
 
-                <x-card title="Login-Hintergründe"
+                <x-card data-find="Login-Hintergründe (Bilder)" title="Login-Hintergründe"
                         description="Vollflächige Hintergrundbilder der Anmeldeseite, bis zu {{ \App\Support\LoginBackgrounds::MAX_IMAGES }} Stück. Ob ein festes, zufälliges oder wechselndes Bild gezeigt wird, stellst du oben unter „Hintergrund der Anmeldeseite“ ein.">
                     @if ($loginBackgroundPaths !== [])
                         <ul class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -12,8 +12,11 @@ use App\Services\Backup\BackupService;
 use App\Services\Backup\RestoreService;
 use App\Support\Secret;
 use App\Support\UploadLimits;
+use App\Support\Version;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
@@ -32,7 +35,7 @@ class BackupController extends Controller
         'last_run', 'last_error', 'last_file',
     ];
 
-    public function index(AutoBackupRunner $runner): View
+    public function index(AutoBackupRunner $runner, BackupDestination $destination): View
     {
         $auto = collect(self::AUTO_KEYS)->mapWithKeys(
             fn ($k) => ['auto_backup_'.$k => SystemSetting::get('auto_backup_'.$k)]
@@ -40,6 +43,7 @@ class BackupController extends Controller
 
         return view('admin.backups.index', [
             'auto' => $auto,
+            'targetLabel' => $this->targetLabel($destination),
             'hasRemotePassword' => filled(SystemSetting::get('auto_backup_remote_password')),
             'hasS3Secret' => filled(SystemSetting::get('auto_backup_s3_secret')),
             'hasArchivePassword' => filled(SystemSetting::get('auto_backup_archive_password')),
@@ -92,36 +96,54 @@ class BackupController extends Controller
      * Sitzung ungültig (die Datenbank wurde ersetzt), deshalb wird der
      * Administrator abgemeldet und zur Anmeldung geschickt.
      */
-    public function restore(Request $request): RedirectResponse
+    public function restore(Request $request, BackupDestination $destination): RedirectResponse
     {
-        UploadLimits::guard($request, 'backup');
+        $fromTarget = $request->input('source') === 'target';
+
+        if (! $fromTarget) {
+            UploadLimits::guard($request, 'backup');
+        }
         $this->confirmAccountPassword($request);
 
         $request->validate([
-            'backup' => ['required', 'file', 'max:1048576'],
+            'backup' => $fromTarget ? ['nullable'] : ['required', 'file', 'max:1048576'],
+            'file' => $fromTarget ? ['required', 'string'] : ['nullable'],
             'password' => ['required', 'string'],
             'confirm' => ['accepted'],
         ], [
             'backup.required' => 'Bitte die Sicherungsdatei auswählen.',
             'backup.max' => 'Die Sicherungsdatei ist größer als 1 GB und kann so nicht hochgeladen werden.',
+            'file.required' => 'Bitte eine Sicherung aus der Liste auswählen.',
             'password.required' => 'Bitte das Passwort der Sicherungsdatei eingeben.',
             'confirm.accepted' => 'Bitte bestätigen, dass die aktuellen Daten überschrieben werden dürfen.',
         ]);
 
         @set_time_limit(0);
 
+        $temp = null;
+
         try {
-            $manifest = app(RestoreService::class)->restore(
-                $request->file('backup')->getRealPath(),
-                $request->string('password')->value(),
-            );
+            if ($fromTarget) {
+                $temp = $this->fetchFromTarget($destination, (string) $request->input('file'));
+                $archive = $temp;
+            } else {
+                $archive = $request->file('backup')->getRealPath();
+            }
+
+            $manifest = app(RestoreService::class)->restore($archive, $request->string('password')->value());
         } catch (BackupException $e) {
-            throw ValidationException::withMessages(['backup' => $e->getMessage()]);
+            throw ValidationException::withMessages([$fromTarget ? 'file' : 'backup' => $e->getMessage()]);
+        } finally {
+            if ($temp !== null) {
+                File::delete($temp);
+            }
         }
 
         AuditLog::record('admin.backup_restored', $request->user(), [
             'created_at' => $manifest['created_at'] ?? null,
             'app_version' => $manifest['app_version'] ?? null,
+            'source' => $fromTarget ? 'target' : 'upload',
+            'file' => $fromTarget ? basename((string) $request->input('file')) : null,
         ]);
 
         Auth::logout();
@@ -130,6 +152,141 @@ class BackupController extends Controller
 
         return redirect()->route('login')->with('status',
             'Die Sicherung wurde eingespielt. Bitte melden Sie sich neu an.');
+    }
+
+    /**
+     * Die Sicherungen am eingestellten Ziel, für die Auswahl beim Wiederherstellen.
+     * Kommt als JSON und wird erst beim Öffnen der Seite nachgeladen, weil ein
+     * entferntes Ziel (FTP, S3) langsam oder gar nicht antworten kann.
+     */
+    public function available(BackupDestination $destination): JsonResponse
+    {
+        $problem = $this->destinationProblem($destination);
+        $label = $this->targetLabel($destination);
+
+        if ($problem !== null) {
+            return response()->json(['ok' => false, 'target' => $label, 'message' => $problem]);
+        }
+
+        if ($destination->target() === 'local' && ! is_dir($destination->localRoot())) {
+            return response()->json(['ok' => true, 'target' => $label, 'files' => []]);
+        }
+
+        try {
+            $files = collect($destination->existingBackups())->map(fn (array $f) => [
+                'name' => $f['name'],
+                'size' => $f['size'],
+                'modified' => $f['last_modified'] ? Carbon::createFromTimestamp($f['last_modified'])->toIso8601String() : null,
+            ])->values();
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'target' => $label, 'message' => 'Das Ziel ist nicht erreichbar: '.$e->getMessage()]);
+        }
+
+        return response()->json(['ok' => true, 'target' => $label, 'files' => $files]);
+    }
+
+    /**
+     * Prüft eine Sicherung (vom Ziel oder hochgeladen) mit ihrem Passwort und
+     * sagt, was darin steckt, ohne etwas am System zu ändern.
+     */
+    public function inspect(Request $request, BackupDestination $destination): JsonResponse
+    {
+        $fromTarget = $request->input('source') === 'target';
+
+        $request->validate([
+            'password' => ['required', 'string'],
+            'backup' => $fromTarget ? ['nullable'] : ['required', 'file'],
+            'file' => $fromTarget ? ['required', 'string'] : ['nullable'],
+        ]);
+
+        @set_time_limit(0);
+        $temp = null;
+
+        try {
+            if ($fromTarget) {
+                $temp = $this->fetchFromTarget($destination, (string) $request->input('file'));
+                $archive = $temp;
+            } else {
+                $archive = $request->file('backup')->getRealPath();
+            }
+
+            $manifest = app(RestoreService::class)->inspect($archive, $request->string('password')->value());
+        } catch (BackupException $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()]);
+        } finally {
+            if ($temp !== null) {
+                File::delete($temp);
+            }
+        }
+
+        $current = Version::current();
+        $theirs = (string) ($manifest['app_version'] ?? '');
+        $note = null;
+
+        if ($theirs !== '' && preg_match('/^v?\d/', $theirs) && preg_match('/^v?\d/', $current)
+            && version_compare(ltrim($theirs, 'v'), ltrim($current, 'v'), '>')) {
+            $note = 'Die Sicherung stammt aus einer neueren Version ('.$theirs.') als die installierte ('.$current.'). Aktualisiere zuerst das System, sonst kann es nach dem Einspielen Probleme geben.';
+        }
+
+        return response()->json([
+            'ok' => true,
+            'created_at' => $manifest['created_at'] ?? null,
+            'app_version' => $theirs ?: null,
+            'system_name' => $manifest['system_name'] ?? null,
+            'database' => ($manifest['database']['driver'] ?? null),
+            'tables' => $manifest['database']['tables'] ?? null,
+            'files' => (bool) (($manifest['contents']['storage_public'] ?? 0) || ($manifest['contents']['storage_private'] ?? 0)),
+            'note' => $note,
+        ]);
+    }
+
+    /** Wurde das Ziel überhaupt eingerichtet? Sonst die Meldung, was fehlt. */
+    private function destinationProblem(BackupDestination $destination): ?string
+    {
+        return match ($destination->target()) {
+            's3' => blank(SystemSetting::get('auto_backup_s3_bucket')) ? 'Beim S3-Ziel ist noch kein Bucket eingetragen.' : null,
+            'ftp', 'sftp' => blank(SystemSetting::get('auto_backup_host')) ? 'Beim FTP-/SFTP-Ziel ist noch kein Server eingetragen.' : null,
+            default => null,
+        };
+    }
+
+    private function targetLabel(BackupDestination $destination): string
+    {
+        return match ($destination->target()) {
+            's3' => 'S3-Bucket '.SystemSetting::get('auto_backup_s3_bucket'),
+            'ftp' => 'FTP-Server '.SystemSetting::get('auto_backup_host'),
+            'sftp' => 'SFTP-Server '.SystemSetting::get('auto_backup_host'),
+            default => 'Lokales Verzeichnis '.$destination->localRoot(),
+        };
+    }
+
+    /**
+     * Holt eine Sicherung vom Ziel in eine Arbeitsdatei. Es zählen nur Dateien,
+     * die das Ziel wirklich auflistet, ein freier Pfad aus dem Formular nützt nichts.
+     */
+    private function fetchFromTarget(BackupDestination $destination, string $name): string
+    {
+        $entry = collect($destination->existingBackups())->firstWhere('name', basename($name));
+
+        if (! $entry) {
+            throw new BackupException('Diese Sicherung liegt nicht mehr am Ziel.');
+        }
+
+        $temp = storage_path('framework/backups/ziel-'.Str::random(24).'.authbak');
+        File::ensureDirectoryExists(dirname($temp));
+
+        $in = $destination->disk()->readStream($entry['path']);
+        $out = fopen($temp, 'wb');
+
+        if (! is_resource($in) || ! is_resource($out)) {
+            throw new BackupException('Die Sicherung konnte nicht vom Ziel gelesen werden.');
+        }
+
+        stream_copy_to_stream($in, $out);
+        fclose($in);
+        fclose($out);
+
+        return $temp;
     }
 
     /**

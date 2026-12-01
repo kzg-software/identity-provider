@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\SystemMail;
 use App\Models\AuditLog;
 use App\Models\SystemSetting;
+use App\Models\User;
 use App\Support\AccentPalette;
 use App\Support\CustomCss;
 use App\Support\Locales;
@@ -19,12 +20,15 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class SettingController extends Controller
 {
@@ -48,6 +52,48 @@ class SettingController extends Controller
         'mail_username', 'mail_from_address', 'mail_from_name', 'mail_verify_peer',
     ];
 
+    /** Was beim Sichern und Übertragen mitgenommen wird: nichts, was zu diesem Server oder Zugang gehört. */
+    private const EXPORT_KEYS = [
+        'system_name', 'timezone', 'locale', 'session_lifetime',
+        'accent_color', 'brand_icon_mode', 'brand_icon_shape',
+        'login_title_mode', 'login_title_text', 'login_layout',
+        'login_background_mode', 'login_background_interval', 'login_background_overlay',
+        'custom_css', 'custom_css_scope', 'logo_height_header', 'logo_height_login',
+        'header_title_mode', 'header_title_text',
+        'password_min_length', 'password_require_mixed_case', 'password_require_number',
+        'password_require_symbol', 'password_check_pwned',
+        'login_max_attempts', 'login_lockout_minutes',
+        'passkey_passwordless_local_enabled', 'passkey_passwordless_ad_enabled',
+        'trusted_device_enabled', 'trusted_device_days', 'new_device_email_enabled',
+        'audit_log_retention_days',
+    ];
+
+    /** Klartext-Namen für die Liste „Zuletzt geändert“. */
+    private const LABELS = [
+        'system_name' => 'Systemname', 'base_url' => 'Basis-URL', 'timezone' => 'Zeitzone', 'locale' => 'Sprache',
+        'session_lifetime' => 'Automatische Abmeldung',
+        'maintenance_mode' => 'Wartungsmodus', 'maintenance_message' => 'Wartungsmeldung', 'maintenance_allow' => 'Wartungs-Ausnahmen',
+        'accent_color' => 'Akzentfarbe', 'brand_icon_mode' => 'Symbol', 'brand_icon_shape' => 'Symbol-Form',
+        'login_title_mode' => 'Titel der Anmeldeseite', 'login_title_text' => 'Titel der Anmeldeseite', 'login_layout' => 'Layout der Anmeldeseite',
+        'login_background_mode' => 'Hintergrund-Wechsel', 'login_background_interval' => 'Wechselzeit', 'login_background_overlay' => 'Abdunklung',
+        'custom_css' => 'Eigenes CSS', 'custom_css_scope' => 'Gültigkeit des CSS',
+        'logo_height_header' => 'Banner-Höhe', 'logo_height_login' => 'Banner-Höhe (Anmeldeseite)',
+        'header_title_mode' => 'Titel im Kopfbereich', 'header_title_text' => 'Titel im Kopfbereich',
+        'audit_log_retention_days' => 'Aufbewahrung des Audit-Logs',
+        'audit_forward_enabled' => 'Syslog-Weiterleitung', 'audit_forward_host' => 'Syslog-Empfänger',
+        'audit_forward_port' => 'Syslog-Port', 'audit_forward_protocol' => 'Syslog-Protokoll',
+        'password_min_length' => 'Passwort-Mindestlänge', 'password_require_mixed_case' => 'Groß-/Kleinschreibung bei Passwörtern',
+        'password_require_number' => 'Ziffer im Passwort', 'password_require_symbol' => 'Sonderzeichen im Passwort',
+        'password_check_pwned' => 'Prüfung auf geleakte Passwörter',
+        'login_max_attempts' => 'Fehlversuche bis zur Sperre', 'login_lockout_minutes' => 'Sperrdauer',
+        'passkey_passwordless_local_enabled' => 'Passkey-Anmeldung (lokal)', 'passkey_passwordless_ad_enabled' => 'Passkey-Anmeldung (AD)',
+        'trusted_device_enabled' => 'Vertraute Geräte', 'trusted_device_days' => 'Gültigkeit vertrauter Geräte',
+        'new_device_email_enabled' => 'Mail bei neuem Gerät',
+        'mail_enabled' => 'E-Mail-Versand', 'mail_host' => 'Mailserver', 'mail_port' => 'Mail-Port', 'mail_encryption' => 'Mail-Verschlüsselung',
+        'mail_username' => 'Mail-Benutzername', 'mail_password' => 'Mail-Passwort', 'mail_from_address' => 'Absenderadresse',
+        'mail_from_name' => 'Absendername', 'mail_verify_peer' => 'Zertifikatsprüfung (Mail)',
+    ];
+
     public function edit(): View
     {
         $settings = collect(self::KEYS)->mapWithKeys(fn ($key) => [$key => SystemSetting::get($key)]);
@@ -58,9 +104,143 @@ class SettingController extends Controller
         $hasMailPassword = filled(SystemSetting::get('mail_password'));
         $mailConfigured = MailSettings::configured();
 
+        $checks = $this->securityChecks($settings->all(), $mailConfigured);
+        $recent = $this->recentChanges();
+
         return view('admin.settings.edit', compact(
-            'settings', 'logoPath', 'faviconPath', 'loginBackgroundPath', 'loginBackgroundPaths', 'hasMailPassword', 'mailConfigured'
+            'settings', 'logoPath', 'faviconPath', 'loginBackgroundPath', 'loginBackgroundPaths', 'hasMailPassword', 'mailConfigured',
+            'checks', 'recent'
         ));
+    }
+
+    /**
+     * Einstellungen als Datei zum Sichern oder Übertragen auf ein anderes System.
+     * Ohne Zugangsdaten, Bilder, Basis-URL und Wartungsmodus.
+     */
+    public function export(): Response
+    {
+        $settings = [];
+        foreach (self::EXPORT_KEYS as $key) {
+            $settings[$key] = (string) SystemSetting::get($key);
+        }
+
+        $name = 'einstellungen-'.now()->format('Y-m-d').'.json';
+
+        return response(json_encode([
+            'format' => 'auth-settings',
+            'version' => 1,
+            'exported_at' => now()->toIso8601String(),
+            'settings' => $settings,
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 200, [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="'.$name.'"',
+        ]);
+    }
+
+    /**
+     * Der Sicherheits-Check auf der Überblicksseite. Jeder Punkt hat einen
+     * Zustand: ok, hint (Empfehlung) oder warn (sollte man sich ansehen).
+     *
+     * @param  array<string, mixed>  $s
+     * @return list<array{status: string, title: string, text: string, section: string, action: string, url?: string}>
+     */
+    private function securityChecks(array $s, bool $mailConfigured): array
+    {
+        $checks = [];
+        $add = function (string $status, string $title, string $text, string $section = 'security', string $action = 'Ansehen', ?string $url = null) use (&$checks) {
+            $checks[] = array_filter(compact('status', 'title', 'text', 'section', 'action', 'url'), fn ($v) => $v !== null);
+        };
+
+        // Adresse
+        $base = (string) ($s['base_url'] ?? '');
+        if (! str_starts_with($base, 'https://')) {
+            $add('warn', 'Verschlüsselte Verbindung (HTTPS)', 'Die Basis-URL beginnt nicht mit https://. Kennwörter würden unverschlüsselt durchs Netz gehen.', 'general', 'Adresse ändern');
+        } else {
+            $add('ok', 'Verschlüsselte Verbindung (HTTPS)', 'Die Basis-URL nutzt HTTPS.', 'general');
+        }
+
+        $baseHost = parse_url($base, PHP_URL_HOST);
+        if ($baseHost && strcasecmp($baseHost, request()->getHost()) !== 0) {
+            $add('warn', 'Adresse stimmt', 'Du bist über '.request()->getHost().' hier, eingetragen ist '.$baseHost.'. Anwendungen bekommen die eingetragene Adresse. Stimmt sie nicht, schlägt die Anmeldung dort fehl.', 'general', 'Adresse prüfen');
+        }
+
+        // Administratoren ohne zweiten Faktor
+        $withoutSecondFactor = User::query()->where('is_admin', true)->where('is_active', true)
+            ->with('twoFactor')->get()->reject(fn (User $u) => $u->hasTwoFactorEnabled())->count();
+        if ($withoutSecondFactor > 0) {
+            $add('warn', 'Administratoren mit Zwei-Faktor', $withoutSecondFactor.' '.($withoutSecondFactor === 1 ? 'Administrator hat' : 'Administratoren haben').' keinen zweiten Faktor eingerichtet. Konten mit vollem Zugriff sollten ihn haben.', 'security', 'Benutzer ansehen', route('admin.users.index', ['role' => 'admin', 'mfa' => 'without']));
+        } else {
+            $add('ok', 'Administratoren mit Zwei-Faktor', 'Alle aktiven Administratoren haben einen zweiten Faktor.', 'security');
+        }
+
+        // Passwörter
+        $min = (int) ($s['password_min_length'] ?: 10);
+        $min >= 12
+            ? $add('ok', 'Passwort-Mindestlänge', 'Mindestens '.$min.' Zeichen.')
+            : $add('hint', 'Passwort-Mindestlänge', 'Aktuell '.$min.' Zeichen. Empfohlen sind mindestens 12.', 'security', 'Anpassen');
+
+        ($s['password_check_pwned'] ?? '0') === '1'
+            ? $add('ok', 'Geleakte Passwörter', 'Passwörter aus bekannten Datenlecks werden abgelehnt.')
+            : $add('hint', 'Geleakte Passwörter', 'Neue Passwörter werden nicht gegen bekannte Datenlecks geprüft.', 'security', 'Einschalten');
+
+        // Sperre
+        $attempts = (int) ($s['login_max_attempts'] ?: 5);
+        $attempts <= 10
+            ? $add('ok', 'Schutz vor Durchprobieren', 'Nach '.$attempts.' Fehlversuchen wird gesperrt.')
+            : $add('hint', 'Schutz vor Durchprobieren', 'Erst nach '.$attempts.' Fehlversuchen wird gesperrt. Das ist großzügig.', 'security', 'Anpassen');
+
+        if (($s['passkey_passwordless_ad_enabled'] ?? '0') === '1') {
+            $add('warn', 'Passkeys für Verzeichnis-Konten', 'Active-Directory-Konten können sich allein mit einem Passkey anmelden und umgehen damit ihr Windows-Passwort.', 'security', 'Ansehen');
+        }
+
+        // Betrieb
+        $mailConfigured
+            ? $add('ok', 'E-Mail-Versand', 'Der Versand ist eingerichtet. „Passwort vergessen“ und Geräte-Meldungen funktionieren.', 'email')
+            : $add('hint', 'E-Mail-Versand', 'Nicht eingerichtet. Ohne E-Mail funktioniert „Passwort vergessen“ nicht, und es gibt keine Warnung bei neuen Geräten.', 'email', 'Einrichten');
+
+        $retention = (int) ($s['audit_log_retention_days'] ?: 0);
+        $forward = ($s['audit_forward_enabled'] ?? '0') === '1';
+        if ($retention === 0 && ! $forward) {
+            $add('hint', 'Audit-Log', 'Einträge werden unbegrenzt gespeichert und nirgends sonst gesichert. Lege eine Aufbewahrungsfrist fest oder leite sie an ein SIEM weiter.', 'audit', 'Einstellen');
+        } else {
+            $add('ok', 'Audit-Log', $forward ? 'Wird zusätzlich an einen Syslog-Empfänger weitergeleitet.' : 'Wird '.$retention.' Tage aufbewahrt.', 'audit');
+        }
+
+        if (($s['maintenance_mode'] ?? '0') === '1') {
+            $add('warn', 'Wartungsmodus', 'Der Wartungsmodus ist eingeschaltet. Normale Benutzer sehen nur die Wartungsseite.', 'maintenance', 'Ausschalten');
+        }
+
+        return $checks;
+    }
+
+    /**
+     * Die letzten Änderungen an den Einstellungen aus dem Audit-Log, in einem Satz je Eintrag.
+     *
+     * @return Collection<int, array{user: string, what: string, at: Carbon}>
+     */
+    private function recentChanges(): Collection
+    {
+        return AuditLog::query()->with('user')->where('event', 'admin.settings_updated')->latest('id')->limit(6)->get()
+            ->map(function (AuditLog $log) {
+                $meta = $log->metadata ?? [];
+                $images = ['logo' => 'Banner', 'favicon' => 'Favicon', 'login_background' => 'Anmelde-Hintergrund'];
+
+                $what = 'hat Einstellungen gespeichert';
+                if (isset($meta['changed']) && is_array($meta['changed'])) {
+                    $labels = collect($meta['changed'])->map(fn ($k) => self::LABELS[$k] ?? $k)->values();
+                    $what = $labels->isEmpty()
+                        ? 'hat gespeichert, ohne etwas zu ändern'
+                        : 'änderte '.$labels->take(3)->implode(', ').($labels->count() > 3 ? ' und '.($labels->count() - 3).' weitere' : '');
+                } else {
+                    foreach ($images as $key => $label) {
+                        if (isset($meta[$key])) {
+                            $what = 'änderte '.$label;
+                        }
+                    }
+                }
+
+                return ['user' => $log->user?->name ?? 'System', 'what' => $what, 'at' => $log->created_at];
+            });
     }
 
     public function update(Request $request): RedirectResponse
@@ -159,6 +339,14 @@ class SettingController extends Controller
         $data['brand_icon_mode'] = $data['brand_icon_mode'] ?? 'default';
         $data['brand_icon_shape'] = $data['brand_icon_shape'] ?? 'rounded';
 
+        // Was ist wirklich anders als vorher? Das steht später in „Zuletzt geändert“.
+        $changed = collect($data)
+            ->filter(fn ($value, $key) => (string) SystemSetting::get($key) !== (string) ($value ?? ''))
+            ->keys();
+        if (filled($request->input('mail_password'))) {
+            $changed->push('mail_password');
+        }
+
         foreach ($data as $key => $value) {
             SystemSetting::set($key, (string) ($value ?? ''));
         }
@@ -166,6 +354,7 @@ class SettingController extends Controller
         // Das CSS selbst nicht ins Protokoll schreiben (kann lang sein), nur ob es sich geändert hat.
         $audit = $data;
         $audit['custom_css'] = $data['custom_css'] === '' ? '' : '('.mb_strlen($data['custom_css']).' Zeichen)';
+        $audit['changed'] = $changed->values()->all();
         AuditLog::record('admin.settings_updated', $request->user(), $audit);
 
         return back()->with('status', 'Einstellungen wurden gespeichert.');

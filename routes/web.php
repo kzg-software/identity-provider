@@ -192,6 +192,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('settings', [SettingController::class, 'update'])->name('settings.update');
+        Route::get('settings/export', [SettingController::class, 'export'])->name('settings.export');
         Route::post('settings/test-mail', [SettingController::class, 'sendTestMail'])->name('settings.test-mail');
         Route::post('settings/logo', [SettingController::class, 'uploadLogo'])->name('settings.logo.upload');
         Route::delete('settings/logo', [SettingController::class, 'deleteLogo'])->name('settings.logo.delete');
@@ -292,6 +293,8 @@ Route::middleware('auth')->group(function () {
         Route::get('backups', [BackupController::class, 'index'])->name('backups.index');
         Route::post('backups/download', [BackupController::class, 'download'])->name('backups.download');
         Route::post('backups/restore', [BackupController::class, 'restore'])->name('backups.restore');
+        Route::get('backups/available', [BackupController::class, 'available'])->name('backups.available');
+        Route::post('backups/inspect', [BackupController::class, 'inspect'])->middleware('throttle:10,1')->name('backups.inspect');
         Route::put('backups/auto', [BackupController::class, 'updateAuto'])->name('backups.auto.update');
         Route::post('backups/auto/run', [BackupController::class, 'runAuto'])->name('backups.auto.run');
         Route::post('backups/auto/test', [BackupController::class, 'testDestination'])->name('backups.auto.test');

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\SystemSetting;
 use App\Services\UpdateChecker;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -38,7 +40,11 @@ class SystemUpdateController extends Controller
             default => 'unchecked',
         };
 
+        $lastRun = SystemSetting::get('auto_backup_last_run');
+
         return view('admin.updates.index', [
+            'lastBackup' => $lastRun ? Carbon::parse($lastRun) : null,
+            'autoBackup' => SystemSetting::get('auto_backup_enabled') === '1',
             'status' => $status,
             'state' => $state,
             'changelogHtml' => $changelogHtml,

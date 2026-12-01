@@ -28,28 +28,23 @@
 @endpush
 
 @php
-    $tones = [
-        'update'    => ['badge' => 'amber',  'label' => 'Update verfügbar'],
-        'current'   => ['badge' => 'green',  'label' => 'Aktuell'],
-        'dev'       => ['badge' => 'blue',   'label' => 'Entwicklungsversion'],
-        'error'     => ['badge' => 'red',    'label' => 'Prüfung fehlgeschlagen'],
-        'unchecked' => ['badge' => 'gray',   'label' => 'Noch nicht geprüft'],
-    ];
-    $t = $tones[$state];
-
-    $headline = [
-        'update'    => 'Version '.$status['latest'].' ist verfügbar',
-        'current'   => 'Du hast die neueste Version',
-        'dev'       => 'Du nutzt eine Entwicklungsversion',
-        'error'     => 'Die Prüfung ist fehlgeschlagen',
-        'unchecked' => 'Es wurde noch nicht geprüft',
-    ][$state];
+    // Ein Zustand steuert Überschrift, Farbe und was zuerst zu sehen ist.
+    [$tone, $icon, $headline, $sub] = match ($state) {
+        'update' => ['amber', 'arrow-path', 'Version '.$status['latest'].' ist verfügbar', 'Du hast '.$status['current'].'. Unten steht, was neu ist und wie du aktualisierst.'],
+        'current' => ['green', 'check', 'Du hast die neueste Version', 'Nichts zu tun. Das System prüft von selbst, ob es etwas Neues gibt.'],
+        'dev' => ['gray', 'info', 'Entwicklungsversion', 'Ein automatischer Vergleich ist damit nicht möglich. Die neueste veröffentlichte Version steht unten als Referenz.'],
+        'error' => ['red', 'warning', 'Die Prüfung ist fehlgeschlagen', (string) $status['error']],
+        default => ['gray', 'arrow-path', 'Noch nicht geprüft', 'Klick auf „Jetzt prüfen“ oder warte auf die automatische Prüfung.'],
+    };
+    $toneClasses = ['green' => 'bg-emerald-100 text-emerald-700', 'amber' => 'bg-amber-100 text-amber-700', 'red' => 'bg-red-100 text-red-700', 'gray' => 'bg-gray-100 text-gray-500'][$tone];
+    $isUpdate = $state === 'update';
+    $backupAgeDays = $lastBackup ? (int) $lastBackup->diffInDays(now()) : null;
 @endphp
 
 @section('admin-content')
 <x-page-header
     title="Updates"
-    description="Zeigt, ob eine neuere Version veröffentlicht wurde, mit Changelog und Anleitung zum Einspielen.">
+    description="Zeigt, ob eine neuere Version veröffentlicht wurde, was sich ändert und wie du sie einspielst.">
     <x-slot:actions>
         <form method="POST" action="{{ route('admin.updates.check') }}">
             @csrf
@@ -61,119 +56,139 @@
 </x-page-header>
 
 <div class="space-y-6">
-    {{-- Status --}}
-    <x-card>
-        <div class="flex items-start gap-4">
-            <div class="min-w-0 flex-1 space-y-3">
-                <div class="flex flex-wrap items-center gap-2">
-                    <h2 class="text-base font-semibold text-gray-900">{{ $headline }}</h2>
-                    <x-badge :color="$t['badge']">{{ $t['label'] }}</x-badge>
+    {{-- Zustand --}}
+    <div class="rounded-lg border border-gray-200 bg-white p-5">
+        <div class="flex flex-wrap items-center gap-4">
+            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full {{ $toneClasses }}">
+                <x-icon :name="$icon" class="h-5 w-5" />
+            </span>
+            <div class="min-w-0 flex-1">
+                <h2 class="text-base font-semibold text-gray-900">{{ $headline }}</h2>
+                <p class="text-sm text-gray-500">{{ $sub }}</p>
+            </div>
+            @if ($isUpdate)
+                <x-button tag="a" href="#anleitung" size="sm">Jetzt aktualisieren</x-button>
+            @endif
+        </div>
+
+        <dl class="mt-5 grid gap-4 border-t border-gray-100 pt-4 text-sm sm:grid-cols-3">
+            <div>
+                <dt class="text-xs text-gray-500">Installiert</dt>
+                <dd class="mt-1 font-mono text-gray-900">
+                    @if ($status['current_is_release'])
+                        <a href="{{ $currentReleaseUrl }}" target="_blank" rel="noopener noreferrer" class="hover:text-laravel-700">{{ $status['current'] }}</a>
+                    @else
+                        {{ $status['current'] }}
+                    @endif
+                </dd>
+            </div>
+            <div>
+                <dt class="text-xs text-gray-500">Neueste</dt>
+                <dd class="mt-1 font-mono text-gray-900">
+                    @if ($status['latest'])
+                        <a href="{{ $latestReleaseUrl }}" target="_blank" rel="noopener noreferrer" class="hover:text-laravel-700">{{ $status['latest'] }}</a>
+                        @if (! empty($status['release']['published_at']))
+                            <span class="ml-1 font-sans text-xs text-gray-500">vom {{ \Illuminate\Support\Carbon::parse($status['release']['published_at'])->format('d.m.Y') }}</span>
+                        @endif
+                    @else
+                        <span class="font-sans text-gray-400">unbekannt</span>
+                    @endif
+                </dd>
+            </div>
+            <div>
+                <dt class="text-xs text-gray-500">Zuletzt geprüft</dt>
+                <dd class="mt-1 text-gray-900">
+                    {{ $status['checked_at'] ? \Illuminate\Support\Carbon::parse($status['checked_at'])->diffForHumans() : 'noch nie' }}
+                    <a href="{{ $repositoryUrl }}/releases" target="_blank" rel="noopener noreferrer" class="ml-2 text-xs text-laravel-600 hover:text-laravel-700">Alle Releases</a>
+                </dd>
+            </div>
+        </dl>
+    </div>
+
+    {{-- So aktualisierst du --}}
+    <x-card id="anleitung" title="So aktualisierst du" description="Drei Schritte. Die Sicherung vorher kostet eine Minute und erspart im Zweifel viel Ärger.">
+        <ol class="space-y-6">
+            <li class="flex gap-3">
+                <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600">1</span>
+                <div class="min-w-0 flex-1">
+                    <h4 class="text-sm font-semibold text-gray-900">Sicherung erstellen</h4>
+                    <p class="mt-1 text-sm text-gray-600">
+                        @if ($lastBackup)
+                            Letzte automatische Sicherung: {{ $lastBackup->timezone(config('app.timezone'))->format('d.m.Y H:i') }}
+                            ({{ $backupAgeDays === 0 ? 'heute' : 'vor '.$backupAgeDays.' '.($backupAgeDays === 1 ? 'Tag' : 'Tagen') }}).
+                            @if ($backupAgeDays > 1)Für ein Update lohnt sich eine frische.@endif
+                        @elseif ($autoBackup)
+                            Die automatische Sicherung ist eingeschaltet, hat aber noch nicht gelaufen.
+                        @else
+                            Es gibt noch keine automatische Sicherung.
+                        @endif
+                    </p>
+                    <a href="{{ route('admin.backups.index') }}" class="mt-1 inline-block text-sm font-medium text-laravel-600 hover:text-laravel-700">Zur Datensicherung</a>
                 </div>
+            </li>
 
-                @if ($state === 'error')
-                    <p class="text-sm text-red-600">{{ $status['error'] }}</p>
-                @elseif ($state === 'update')
-                    <p class="text-sm text-gray-600">Unten steht, was neu ist und wie du aktualisierst.</p>
-                @elseif ($state === 'current')
-                    <p class="text-sm text-gray-600">Nichts zu tun. Die automatische Prüfung meldet sich, sobald es etwas Neues gibt.</p>
-                @elseif ($state === 'dev')
-                    <p class="text-sm text-gray-600">Ein automatischer Versionsvergleich ist damit nicht möglich. Die neueste veröffentlichte Version steht unten als Referenz.</p>
-                @else
-                    <p class="text-sm text-gray-600">Klick auf „Jetzt prüfen" oder warte auf die automatische Prüfung.</p>
-                @endif
+            <li class="flex gap-3">
+                <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600">2</span>
+                <div class="min-w-0 flex-1" x-data="{ tab: 'docker' }">
+                    <h4 class="text-sm font-semibold text-gray-900">Neue Version einspielen</h4>
+                    <p class="mt-1 text-sm text-gray-600">Wähle den Weg, über den dieses System betrieben wird.</p>
 
-                {{-- Versionsvergleich --}}
-                <div class="flex flex-wrap items-center gap-3">
-                    <div class="rounded-lg border border-gray-200 px-3 py-1.5">
-                        <div class="text-[11px] uppercase tracking-wide text-gray-400">Installiert</div>
-                        <div class="font-mono text-sm font-medium text-gray-900">
-                            @if ($status['current_is_release'])
-                                <a href="{{ $currentReleaseUrl }}" target="_blank" rel="noopener noreferrer" class="hover:text-laravel-700">{{ $status['current'] }}</a>
-                            @else
-                                {{ $status['current'] }}
-                            @endif
-                        </div>
+                    <div class="mt-3 inline-flex rounded-md border border-gray-200 p-0.5 text-sm">
+                        <button type="button" @click="tab = 'docker'" class="rounded px-3 py-1 font-medium"
+                                :class="tab === 'docker' ? 'bg-gray-100 text-gray-900' : 'text-gray-500 hover:text-gray-700'">Docker</button>
+                        <button type="button" @click="tab = 'git'" class="rounded px-3 py-1 font-medium"
+                                :class="tab === 'git' ? 'bg-gray-100 text-gray-900' : 'text-gray-500 hover:text-gray-700'">Git-Deployment</button>
                     </div>
 
-                    @if ($status['latest'])
-                        <x-icon name="arrow-right" class="h-4 w-4 shrink-0 text-gray-300" />
-                        <div class="rounded-lg border px-3 py-1.5 {{ $state === 'update' ? 'border-laravel-300 bg-laravel-50' : 'border-gray-200' }}">
-                            <div class="text-[11px] uppercase tracking-wide {{ $state === 'update' ? 'text-laravel-700' : 'text-gray-400' }}">Neueste</div>
-                            <div class="font-mono text-sm font-medium {{ $state === 'update' ? 'text-laravel-700' : 'text-gray-900' }}">
-                                <a href="{{ $latestReleaseUrl }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ $status['latest'] }}</a>
-                            </div>
-                        </div>
-                    @endif
-                </div>
+                    <div x-show="tab === 'docker'" class="mt-3 space-y-2">
+                        <p class="text-sm text-gray-600">Bei <code>APP_IMAGE</code> in der <code>.env</code> die neue Version eintragen (oder bei <code>:latest</code> bleiben), dann:</p>
+                        <x-copy-code :code="'docker compose pull'.\"\n\".'docker compose up -d'" />
+                        <p class="text-xs text-gray-500">Migrationen laufen beim Start automatisch (<code>AUTO_MIGRATE=true</code>). Sonst von Hand: <code>docker compose exec app php artisan migrate --force</code></p>
+                    </div>
 
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
-                    <span>
-                        @if ($status['checked_at'])
-                            Zuletzt geprüft {{ \Illuminate\Support\Carbon::parse($status['checked_at'])->diffForHumans() }}
-                        @else
-                            Noch nicht geprüft
-                        @endif
-                    </span>
-                    <span aria-hidden="true">&middot;</span>
-                    <a href="{{ $repositoryUrl }}/releases" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 hover:text-gray-600">
-                        <x-icon name="github" class="h-3.5 w-3.5" />Alle Releases
-                    </a>
+                    <div x-show="tab === 'git'" x-cloak class="mt-3 space-y-2">
+                        <p class="text-sm text-gray-600">Auf dem Server:</p>
+                        <x-copy-code :code="'sudo GIT_REF='.($status['latest'] ?: 'vX.Y.Z').' bash deploy/update.sh'" />
+                        <p class="text-xs text-gray-500">Das Skript baut die neue Version neben der alten auf und schaltet erst nach erfolgreichem Health-Check um. Schlägt etwas fehl, bleibt die alte Version aktiv.</p>
+                    </div>
                 </div>
-            </div>
-        </div>
+            </li>
+
+            <li class="flex gap-3">
+                <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600">3</span>
+                <div class="min-w-0 flex-1">
+                    <h4 class="text-sm font-semibold text-gray-900">Prüfen</h4>
+                    <p class="mt-1 text-sm text-gray-600">
+                        Seite neu laden und hier auf „Jetzt prüfen“ klicken. Unter <a href="{{ route('admin.status.index') }}" class="text-laravel-600 hover:text-laravel-700">Systemstatus</a> sollte alles grün sein.
+                        Vollständige Anleitung: <a href="{{ $repositoryUrl }}/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer" class="text-laravel-600 hover:text-laravel-700">docs/DEPLOYMENT.md</a>
+                    </p>
+                </div>
+            </li>
+        </ol>
     </x-card>
 
     {{-- Changelog --}}
     @if ($status['latest'])
-        <x-card
-            :title="$state === 'update' ? 'Was ist neu in '.$status['latest'] : 'Changelog '.$status['latest']"
-            :description="! empty($status['release']['published_at']) ? 'Veröffentlicht am '.\Illuminate\Support\Carbon::parse($status['release']['published_at'])->isoFormat('LL') : null">
-            @if ($changelogHtml)
-                <div class="changelog-body text-sm leading-relaxed">
-                    {!! $changelogHtml !!}
-                </div>
-            @else
-                <p class="text-sm text-gray-500">
-                    Für {{ $status['latest'] }} sind keine Release-Notes hinterlegt.
-                    <a href="{{ $latestReleaseUrl }}" target="_blank" rel="noopener noreferrer" class="text-laravel-600 underline">Auf GitHub ansehen</a>.
-                </p>
-            @endif
-        </x-card>
+        <details class="rounded-lg border border-gray-200 bg-white" {{ $isUpdate ? 'open' : '' }}>
+            <summary class="flex cursor-pointer select-none flex-wrap items-baseline gap-x-3 px-5 py-3.5">
+                <span class="text-sm font-semibold text-gray-900">{{ $isUpdate ? 'Was ist neu in '.$status['latest'] : 'Was in '.$status['latest'].' neu war' }}</span>
+                @if (! empty($status['release']['published_at']))
+                    <span class="text-xs text-gray-500">veröffentlicht am {{ \Illuminate\Support\Carbon::parse($status['release']['published_at'])->isoFormat('LL') }}</span>
+                @endif
+            </summary>
+            <div class="border-t border-gray-200 px-5 py-4">
+                @if ($changelogHtml)
+                    <div class="changelog-body text-sm leading-relaxed">
+                        {!! $changelogHtml !!}
+                    </div>
+                @else
+                    <p class="text-sm text-gray-500">
+                        Für {{ $status['latest'] }} sind keine Release-Notes hinterlegt.
+                        <a href="{{ $latestReleaseUrl }}" target="_blank" rel="noopener noreferrer" class="text-laravel-600 underline">Auf GitHub ansehen</a>.
+                    </p>
+                @endif
+            </div>
+        </details>
     @endif
-
-    {{-- Anleitung --}}
-    <x-card title="So aktualisierst du" description="Wähle den Weg, über den dieses System betrieben wird.">
-        <div x-data="{ tab: 'docker' }" class="space-y-4">
-            <div class="flex gap-1 border-b border-gray-200">
-                <button type="button" @click="tab = 'docker'"
-                        class="border-b-2 px-3 py-2 text-sm font-medium"
-                        :class="tab === 'docker' ? 'border-laravel-600 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700'">Docker</button>
-                <button type="button" @click="tab = 'git'"
-                        class="border-b-2 px-3 py-2 text-sm font-medium"
-                        :class="tab === 'git' ? 'border-laravel-600 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700'">Git-Deployment</button>
-            </div>
-
-            <div x-show="tab === 'docker'" class="space-y-3 text-sm text-gray-600">
-                <p>Image-Tag in <code class="rounded bg-gray-100 px-1">.env</code> (<code>APP_IMAGE</code>) auf die neue Version setzen,
-                    oder bei <code>:latest</code> bleiben, und dann:</p>
-                <pre class="overflow-x-auto rounded-lg bg-gray-900 p-3 text-xs text-gray-100"><code>docker compose pull
-docker compose up -d</code></pre>
-                <p class="text-xs text-gray-400">Migrationen laufen beim Start automatisch (<code>AUTO_MIGRATE=true</code>), sonst manuell mit
-                    <code>docker compose exec app php artisan migrate --force</code>.</p>
-            </div>
-
-            <div x-show="tab === 'git'" style="display:none" class="space-y-3 text-sm text-gray-600">
-                <p>Auf dem Server, Zero-Downtime-Release über <code>deploy/update.sh</code>:</p>
-                <pre class="overflow-x-auto rounded-lg bg-gray-900 p-3 text-xs text-gray-100"><code>sudo GIT_REF={{ $status['latest'] ?: 'vX.Y.Z' }} bash deploy/update.sh</code></pre>
-                <p class="text-xs text-gray-400">Das Skript checkt die neue Version in eine frische Release aus, baut Caches, migriert und
-                    schaltet den <code>current</code>-Symlink erst nach erfolgreichem Health-Check um.</p>
-            </div>
-
-            <p class="border-t border-gray-100 pt-3 text-xs text-gray-400">
-                Vollständige Anleitung:
-                <a href="{{ $repositoryUrl }}/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer" class="text-laravel-600 underline">docs/DEPLOYMENT.md</a>
-            </p>
-        </div>
-    </x-card>
 </div>
 @endsection
