@@ -147,6 +147,17 @@ class RestoreService
             if (is_string($path) && is_file($path)) {
                 File::copy($path, $safetyDir.'/database.sqlite');
             }
+
+            return;
+        }
+
+        // MySQL / MariaDB: den jetzigen Inhalt als Export ablegen, damit er bei einem Fehler
+        // zurückgespielt werden kann. Ohne diese Rücksicherung wird gar nicht erst angefangen.
+        try {
+            $manifest = $this->database->dump($safetyDir.'/database');
+            File::put($safetyDir.'/database-manifest.json', json_encode($manifest));
+        } catch (\Throwable $e) {
+            throw new BackupException('Der jetzige Stand konnte nicht als Rücksicherung abgelegt werden, deshalb wurde nichts verändert: '.$e->getMessage());
         }
     }
 
@@ -164,6 +175,14 @@ class RestoreService
                 DB::disconnect();
                 @copy($safetyDir.'/database.sqlite', $path);
                 DB::reconnect();
+            }
+        }
+
+        if (is_file($safetyDir.'/database-manifest.json')) {
+            try {
+                $this->database->restore($safetyDir.'/database', (array) json_decode((string) file_get_contents($safetyDir.'/database-manifest.json'), true));
+            } catch (\Throwable $e) {
+                report($e);
             }
         }
 

@@ -248,7 +248,7 @@ https://auth.firma.de/.well-known/openid-configuration
 | Token widerrufen | `POST /oauth/revoke` |
 
 Das Client-Secret ist nur direkt nach dem Anlegen im Klartext zu sehen. Die
-Signaturschlüssel werden unter **OIDC-Schlüssel** rotiert.
+Signaturschlüssel werden unter **Schlüssel & Zertifikate** rotiert, auf Wunsch automatisch (Standard).
 
 <details>
 <summary>Ablauf Authorization Code mit PKCE</summary>
@@ -283,7 +283,7 @@ und ACS-URL des Service Providers eintragen.
 
 Standardmäßig gehen `uid`, `mail`, `displayName`, `department` und `groups`
 mit. Das Mapping lässt sich pro Anwendung ändern. Zertifikate liegen unter
-**SAML-Zertifikate**, mit Rotation und Warnung vor dem Ablauf. Signierte
+**Schlüssel & Zertifikate**, mit Rotation und Warnung vor dem Ablauf. Signierte
 AuthnRequests müssen über das POST-Binding kommen.
 
 ### Abmeldung, Zugriff und Provisionierung

@@ -4,34 +4,24 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\OidcKey;
 use App\Oidc\OidcKeyService;
+use App\Support\KeyRotation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 
+/** Aktionen für OIDC-Schlüssel. Angezeigt werden sie auf der Seite „Schlüssel & Zertifikate“. */
 class OidcKeyController extends Controller
 {
-    public function __construct(private readonly OidcKeyService $keys)
+    public function __construct(private readonly OidcKeyService $keys) {}
+
+    public function updateAuto(Request $request): RedirectResponse
     {
-    }
+        $on = $request->boolean('auto_rotate');
+        KeyRotation::setEnabled('oidc', $on);
 
-    public function index(): View
-    {
-        $keys = $this->keys->publishableKeys()->map(function (OidcKey $key) {
-            $details = openssl_pkey_get_details(openssl_pkey_get_public($key->public_key));
-            $expiresAt = $key->created_at->copy()->addYear();
+        AuditLog::record('admin.settings_updated', $request->user(), ['auto_rotate_oidc' => $on ? '1' : '0', 'changed' => ['auto_rotate_oidc']]);
 
-            return [
-                'model' => $key,
-                'fingerprint' => $this->keys->fingerprint($key),
-                'bits' => $details['bits'] ?? null,
-                'expires_at' => $expiresAt,
-                'expiring_soon' => $expiresAt->diffInDays(now(), false) > -30,
-            ];
-        });
-
-        return view('admin.oidc-keys.index', compact('keys'));
+        return back()->with('status', $on ? 'Der Schlüssel wird künftig automatisch erneuert.' : 'Die automatische Erneuerung ist aus. Der Schlüssel wird nur noch von Hand gewechselt.');
     }
 
     public function rotate(Request $request): RedirectResponse

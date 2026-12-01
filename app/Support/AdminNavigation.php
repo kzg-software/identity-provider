@@ -53,8 +53,7 @@ class AdminNavigation
                 'items' => [
                     ['route' => 'admin.applications.index', 'match' => 'admin.applications.*', 'label' => 'Anwendungen', 'hint' => 'Wer darf was öffnen, und wie sieht es im Portal aus.'],
                     ['route' => 'admin.providers.index', 'match' => 'admin.providers.*', 'label' => 'Provider', 'hint' => 'Die technische Anbindung (OpenID Connect oder SAML).'],
-                    ['route' => 'admin.oidc-keys.index', 'match' => 'admin.oidc-keys.*', 'label' => 'OIDC-Schlüssel', 'hint' => 'Signaturschlüssel für OpenID Connect.'],
-                    ['route' => 'admin.saml-certificates.index', 'match' => 'admin.saml-certificates.*', 'label' => 'SAML-Zertifikate', 'hint' => 'Signaturzertifikate für SAML.'],
+                    ['route' => 'admin.signing.index', 'match' => ['admin.signing.*', 'admin.oidc-keys.*', 'admin.saml-certificates.*'], 'label' => 'Schlüssel & Zertifikate', 'hint' => 'Damit unterschreibt das System Anmeldungen (OpenID Connect und SAML).'],
                 ],
             ],
             'logs' => [

@@ -46,8 +46,8 @@ class UserManagementTest extends TestCase
     public function test_export_respects_the_search_filter(): void
     {
         $admin = $this->admin(['username' => 'chef']);
-        User::factory()->create(['username' => 'anna', 'name' => 'Anna Muster', 'auth_source' => 'local']);
-        User::factory()->create(['username' => 'bob', 'name' => 'Bob Beispiel', 'auth_source' => 'local']);
+        User::factory()->create(['username' => 'anna', 'name' => 'Anna Muster', 'email' => 'am@example.test', 'auth_source' => 'local']);
+        User::factory()->create(['username' => 'bob', 'name' => 'Bob Beispiel', 'email' => 'bb@example.test', 'auth_source' => 'local']);
 
         $body = $this->actingAs($admin)->get(route('admin.users.export', ['q' => 'anna']))->streamedContent();
 

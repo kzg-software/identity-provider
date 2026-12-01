@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\ScimController;
 use App\Http\Controllers\Admin\SearchController;
 use App\Http\Controllers\Admin\SessionController;
 use App\Http\Controllers\Admin\SettingController;
+use App\Http\Controllers\Admin\SigningController;
 use App\Http\Controllers\Admin\SystemStatusController;
 use App\Http\Controllers\Admin\SystemUpdateController;
 use App\Http\Controllers\Admin\UserController;
@@ -287,11 +288,15 @@ Route::middleware('auth')->group(function () {
 
         Route::permanentRedirect('saml-service-providers', 'admin/providers');
 
-        Route::get('oidc-keys', [OidcKeyController::class, 'index'])->name('oidc-keys.index');
+        Route::get('signing', [SigningController::class, 'index'])->name('signing.index');
+        // Die früheren Einzelseiten leiten auf die gemeinsame Seite um.
+        Route::redirect('oidc-keys', '/admin/signing')->name('oidc-keys.index');
+        Route::redirect('saml-certificates', '/admin/signing')->name('saml-certificates.index');
         Route::post('oidc-keys/rotate', [OidcKeyController::class, 'rotate'])->name('oidc-keys.rotate');
+        Route::put('oidc-keys/auto', [OidcKeyController::class, 'updateAuto'])->name('oidc-keys.auto');
 
-        Route::get('saml-certificates', [SamlCertificateController::class, 'index'])->name('saml-certificates.index');
         Route::post('saml-certificates/rotate', [SamlCertificateController::class, 'rotate'])->name('saml-certificates.rotate');
+        Route::put('saml-certificates/auto', [SamlCertificateController::class, 'updateAuto'])->name('saml-certificates.auto');
 
         Route::get('backups', [BackupController::class, 'index'])->name('backups.index');
         Route::post('backups/download', [BackupController::class, 'download'])->name('backups.download');

@@ -178,29 +178,31 @@ class DatabaseTransfer
             throw new BackupException('Der Datenbank-Export in der Sicherung ist beschädigt.');
         }
 
-        DB::transaction(function () use ($payload) {
-            DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        // Bewusst ohne Transaktion: DROP und CREATE TABLE beenden bei MySQL/MariaDB jede
+        // Transaktion von selbst, ein späteres COMMIT scheitert dann mit „There is no active
+        // transaction“. Den Rückweg bei einem Fehler bietet die Rücksicherung des
+        // RestoreService, die den Stand vor dem Einspielen wieder einspielt.
+        DB::statement('SET FOREIGN_KEY_CHECKS=0');
 
-            try {
-                foreach ($payload['tables'] as $table) {
-                    $name = $table['name'];
-                    DB::statement("DROP TABLE IF EXISTS `{$name}`");
+        try {
+            foreach ($payload['tables'] as $table) {
+                $name = $table['name'];
+                DB::statement("DROP TABLE IF EXISTS `{$name}`");
 
-                    if (! empty($table['create'])) {
-                        DB::statement($table['create']);
-                    }
-
-                    $rows = $table['rows'] ?? [];
-
-                    foreach (array_chunk($rows, 500) as $batch) {
-                        $decoded = array_map(fn ($row) => $this->decodeRow($row), $batch);
-                        DB::table($name)->insert($decoded);
-                    }
+                if (! empty($table['create'])) {
+                    DB::statement($table['create']);
                 }
-            } finally {
-                DB::statement('SET FOREIGN_KEY_CHECKS=1');
+
+                $rows = $table['rows'] ?? [];
+
+                foreach (array_chunk($rows, 500) as $batch) {
+                    $decoded = array_map(fn ($row) => $this->decodeRow($row), $batch);
+                    DB::table($name)->insert($decoded);
+                }
             }
-        });
+        } finally {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        }
     }
 
     /**

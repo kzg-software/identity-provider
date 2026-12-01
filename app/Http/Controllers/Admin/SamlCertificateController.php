@@ -4,28 +4,24 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\SamlCertificate;
 use App\Saml\SamlCertificateService;
+use App\Support\KeyRotation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 
+/** Aktionen für SAML-Zertifikate. Angezeigt werden sie auf der Seite „Schlüssel & Zertifikate“. */
 class SamlCertificateController extends Controller
 {
-    public function __construct(private readonly SamlCertificateService $certificates)
-    {
-    }
+    public function __construct(private readonly SamlCertificateService $certificates) {}
 
-    public function index(): View
+    public function updateAuto(Request $request): RedirectResponse
     {
-        $certificates = $this->certificates->publishable()->map(function (SamlCertificate $cert) {
-            return [
-                'model' => $cert,
-                'expiring_soon' => $cert->expires_at?->diffInDays(now(), false) > -30,
-            ];
-        });
+        $on = $request->boolean('auto_rotate');
+        KeyRotation::setEnabled('saml', $on);
 
-        return view('admin.saml-certificates.index', compact('certificates'));
+        AuditLog::record('admin.settings_updated', $request->user(), ['auto_rotate_saml' => $on ? '1' : '0', 'changed' => ['auto_rotate_saml']]);
+
+        return back()->with('status', $on ? 'Das Zertifikat wird künftig automatisch erneuert.' : 'Die automatische Erneuerung ist aus. Das Zertifikat wird nur noch von Hand gewechselt.');
     }
 
     public function rotate(Request $request): RedirectResponse
