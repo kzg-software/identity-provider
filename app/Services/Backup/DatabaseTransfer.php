@@ -185,6 +185,15 @@ class DatabaseTransfer
         DB::statement('SET FOREIGN_KEY_CHECKS=0');
 
         try {
+            // Tabellen, die es nur im jetzigen System gibt (zum Beispiel aus einer neueren Version
+            // als die Sicherung), müssen auch weg. Sonst bleiben sie liegen, und die Migrationen
+            // scheitern danach mit „Table already exists“, weil die Sicherung sie nicht kennt.
+            $existing = array_column(Schema::getTables(), 'name');
+
+            foreach (self::leftoverTables($existing, array_column($payload['tables'], 'name')) as $name) {
+                DB::statement("DROP TABLE IF EXISTS `{$name}`");
+            }
+
             foreach ($payload['tables'] as $table) {
                 $name = $table['name'];
                 DB::statement("DROP TABLE IF EXISTS `{$name}`");
@@ -203,6 +212,18 @@ class DatabaseTransfer
         } finally {
             DB::statement('SET FOREIGN_KEY_CHECKS=1');
         }
+    }
+
+    /**
+     * Welche vorhandenen Tabellen gibt es in der Sicherung nicht?
+     *
+     * @param  list<string>  $existing
+     * @param  list<string>  $inBackup
+     * @return list<string>
+     */
+    public static function leftoverTables(array $existing, array $inBackup): array
+    {
+        return array_values(array_diff($existing, $inBackup));
     }
 
     /**
