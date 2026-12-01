@@ -611,12 +611,13 @@
                                         </div>
                                     </div>
 
-                                    <label class="flex items-start gap-3" x-show="enc !== 'none'">
+                                    <label class="flex items-start gap-3">
                                         <input type="hidden" name="mail_verify_peer" :value="verify ? '1' : '0'">
                                         <input type="checkbox" x-model="verify" class="mt-0.5 h-4 w-4 cursor-pointer rounded border-gray-300 text-laravel-600 shadow-sm focus:ring-2 focus:ring-laravel-500 focus:ring-offset-0">
                                         <span>
                                             <span class="text-sm font-medium text-gray-900">Zertifikat des Servers prüfen</span>
-                                            <span class="block text-xs text-gray-500">Empfohlen. Nur bei einem internen Server mit selbst ausgestelltem Zertifikat ausschalten.</span>
+                                            <span class="block text-xs text-gray-500">Empfohlen. Nur bei einem internen Server mit selbst ausgestelltem Zertifikat ausschalten.
+                                                <span x-show="enc === 'none'" x-cloak>Auch bei „Keine“ verschlüsselt das System, sobald der Server STARTTLS anbietet. Dafür gilt diese Einstellung ebenfalls.</span></span>
                                             <span class="mt-1 block text-xs font-medium text-amber-700" x-show="! verify" x-cloak>Ausgeschaltet: Die Verbindung ist zwar verschlüsselt, aber nicht gegen Abhören durch Dritte im Netz abgesichert.</span>
                                         </span>
                                     </label>
@@ -674,6 +675,11 @@
                                          :class="result && result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'">
                                         <p><span class="font-medium" x-text="result && result.ok ? 'Das hat geklappt. ' : 'Das hat nicht geklappt. '"></span><span x-text="result ? result.message : ''"></span></p>
                                         <p class="mt-1 font-medium" x-show="result && result.hint" x-text="result ? result.hint : ''"></p>
+                                        <button type="button" x-show="result && ! result.ok && verify && /certificate verify failed/i.test(result.message || '')" x-cloak
+                                                @click="verify = false; $nextTick(() => test())"
+                                                class="mt-2 rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-50">
+                                            Zertifikat nicht prüfen und noch einmal senden
+                                        </button>
                                     </div>
                                 </section>
                             </div>
