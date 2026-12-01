@@ -226,7 +226,6 @@ Route::middleware('auth')->group(function () {
         Route::post('kerberos/keytab', [AdminKerberosController::class, 'upload'])->name('kerberos.upload');
         Route::delete('kerberos/keytab', [AdminKerberosController::class, 'destroy'])->name('kerberos.destroy');
         Route::put('kerberos/settings', [AdminKerberosController::class, 'updateSettings'])->name('kerberos.settings');
-        Route::put('kerberos/intro', [AdminKerberosController::class, 'updateIntro'])->name('kerberos.intro');
         Route::get('kerberos/probe', [AdminKerberosController::class, 'probe'])->name('kerberos.probe');
 
         Route::get('status', [SystemStatusController::class, 'index'])->name('status.index');

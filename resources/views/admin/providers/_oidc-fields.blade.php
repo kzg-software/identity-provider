@@ -11,13 +11,14 @@
 
 <div class="space-y-5">
     <div>
-        <x-input-label>Redirect URIs (eine pro Zeile)
+        <x-input-label>Redirect-URLs <span class="ml-1 text-xs font-normal text-gray-400">{{ $required ? 'Pflicht' : 'eine pro Zeile' }}</span>
             <x-field-info :required="true" example="https://app.example.de/auth/callback">
                 URL, zu der der Benutzer nach erfolgreicher Anmeldung zurückgeleitet wird.
                 Muss exakt mit dem übereinstimmen, was die Anwendung sendet.
             </x-field-info>
         </x-input-label>
         <x-textarea name="redirect_uris" rows="3" :required="$required" placeholder="https://app.example.de/auth/callback">{{ old('redirect_uris', $client?->redirectUris->where('type', 'login')->pluck('uri')->implode("\n")) }}</x-textarea>
+        <p class="mt-1 text-xs text-gray-500">Steht in der Anleitung der Anwendung, oft als „Callback-URL“. Eine pro Zeile.</p>
     </div>
 
     <div>
@@ -74,7 +75,7 @@
 </div>
 
 <details class="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4" @if($errors->hasAny(['access_token_lifetime','refresh_token_lifetime','id_token_lifetime'])) open @endif>
-    <summary class="cursor-pointer text-sm font-medium text-gray-700">Erweiterte Einstellungen</summary>
+    <summary class="cursor-pointer text-sm font-medium text-gray-700">Weitere Einstellungen <span class="font-normal text-gray-500">(Abmelden, Laufzeiten, Signatur, meist nicht nötig)</span></summary>
     <div class="mt-4 space-y-5">
         <div>
             <x-input-label>Logout Redirect URIs (optional, eine pro Zeile)

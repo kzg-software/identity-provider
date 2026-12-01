@@ -60,7 +60,7 @@ class KerberosAdminTest extends TestCase
     {
         $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
             ->assertOk()
-            ->assertSee('Verfahren im Überblick')
+            ->assertSee('Noch nicht eingerichtet')
             ->assertSee('Kerberos einrichten')
             ->assertSee('nicht eingerichtet')
             ->assertSee('HTTP/'.parse_url((string) config('app.url'), PHP_URL_HOST), false);
@@ -241,8 +241,8 @@ class KerberosAdminTest extends TestCase
     {
         $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
             ->assertOk()
-            ->assertSee('1. Kerberos')
-            ->assertSee('2. Webserver')
+            ->assertSee('Kerberos')
+            ->assertSee('Webserver')
             ->assertSee('NTLM')
             ->assertSee('veraltet')
             ->assertSee('Button „Mit Windows anmelden“', false);
@@ -257,7 +257,7 @@ class KerberosAdminTest extends TestCase
             ->assertSee('Für diese Seite meldet der Webserver');
     }
 
-    public function test_setup_guide_uses_the_values_of_this_system_and_can_be_hidden_and_shown_again(): void
+    public function test_setup_guide_uses_the_values_of_this_system(): void
     {
         Directory::create(['name' => 'AD', 'type' => 'active_directory', 'domain' => 'rieger-ludwig.local', 'netbios_domain' => 'RL', 'is_active' => true]);
         $host = parse_url((string) config('app.url'), PHP_URL_HOST);
@@ -267,19 +267,22 @@ class KerberosAdminTest extends TestCase
             ->assertSee('Kerberos einrichten')
             ->assertSee('setspn -S HTTP/'.$host.' RL', false)
             ->assertSee('svc-auth@RIEGER-LUDWIG.LOCAL', false)
-            ->assertSee('Kopieren');
+            ->assertSee('Kopieren')
+            ->assertSee('Schritt 1: Dienstkonto anlegen');
+    }
 
-        $this->actingAs($this->admin)->put(route('admin.kerberos.intro'), ['hidden' => '1'])->assertRedirect();
+    public function test_a_finished_setup_is_summarised_and_the_guide_stays_available(): void
+    {
+        $factory = new KerberosTicketFactory;
+        app(KerberosService::class)->storeUploaded($factory->keytab());
+        Directory::create(['name' => 'AD', 'type' => 'active_directory', 'domain' => 'test.local', 'kerberos_realm' => 'TEST.LOCAL', 'is_active' => true]);
+        SystemSetting::set('kerberos_probe_ok_at', now()->toIso8601String());
 
         $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
             ->assertOk()
-            ->assertDontSee('Kerberos einrichten')
-            ->assertSee('Einrichtungsanleitung anzeigen');
-
-        $this->actingAs($this->admin)->put(route('admin.kerberos.intro'), ['hidden' => '0'])->assertRedirect();
-
-        $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
-            ->assertOk()->assertSee('Kerberos einrichten');
+            ->assertSee('Windows-Anmeldung läuft')
+            ->assertSee('Alle 7 Schritte sind erledigt')
+            ->assertSee('Anzeigen und ändern');
     }
 
     public function test_setup_guide_ticks_off_what_is_done(): void
@@ -290,7 +293,7 @@ class KerberosAdminTest extends TestCase
 
         $html = $this->actingAs($this->admin)->get(route('admin.kerberos.index'))->getContent();
 
-        $this->assertStringContainsString('5 von 7', $html);
+        $this->assertStringContainsString('5 von 7 Schritten erledigt', $html);
     }
 
     public function test_a_successful_probe_ticks_off_the_last_steps(): void
@@ -312,7 +315,7 @@ class KerberosAdminTest extends TestCase
 
         $this->assertNotNull(SystemSetting::get('kerberos_probe_ok_at'));
         $this->actingAs($this->admin)->get(route('admin.kerberos.index'))
-            ->assertOk()->assertSee('7 von 7')->assertSee('Letzter erfolgreicher Test');
+            ->assertOk()->assertSee('Alle 7 Schritte sind erledigt')->assertSee('Letzter erfolgreicher Test');
     }
 
     public function test_legacy_endpoint_is_on_by_default(): void

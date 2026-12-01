@@ -90,7 +90,7 @@
     <div class="grid gap-4 lg:grid-cols-[13rem_1fr] min-[1800px]:grid-cols-[13rem_1fr_19rem]">
         {{-- Palette --}}
         <x-card class="lg:max-h-[680px] lg:overflow-y-auto">
-            <p class="mb-3 text-xs text-gray-500">Bausteine auf die Fläche ziehen oder antippen.</p>
+            <p class="mb-3 text-xs text-gray-500">Bausteine antippen oder auf die Fläche ziehen. Dann den Ausgang rechts mit dem Eingang links des nächsten verbinden.</p>
             @foreach ($typesByCategory as $category => $categoryTypes)
                 <h4 class="mt-3 mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 first:mt-0">{{ $category }}</h4>
                 <div class="space-y-1.5">
@@ -184,7 +184,7 @@
                 </template>
             </x-card>
 
-            <x-card title="Testlauf" description="Spielt den aktuellen Stand (auch ungespeichert) für ein Konto durch, ohne etwas auszulösen.">
+            <x-card title="Ausprobieren" description="Spielt den Ablauf (auch ungespeichert) für ein Konto durch. Es wird nichts ausgelöst.">
                 <div class="space-y-2">
                     <div>
                         <x-input-label value="Benutzername oder E-Mail" />
@@ -231,7 +231,7 @@
                         </div>
                     </div>
                     <x-button type="button" variant="secondary" size="sm" class="w-full" x-on:click="simulate()" x-bind:disabled="simulating">
-                        <span x-text="simulating ? 'Läuft …' : 'Testlauf starten'">Testlauf starten</span>
+                        <span x-text="simulating ? 'Läuft …' : 'Ausprobieren'">Ausprobieren</span>
                     </x-button>
 
                     <template x-if="simResult">

@@ -32,15 +32,61 @@ class WorkflowController extends Controller
 
     public function index(): View
     {
+        $globals = [
+            WorkflowResolver::global(Workflow::PHASE_LOGIN),
+            WorkflowResolver::global(Workflow::PHASE_AUTHORIZE),
+        ];
+        $overrides = Workflow::query()->whereNotNull('application_id')->where('phase', '!=', Workflow::PHASE_EVENT)
+            ->with('application')->orderBy('phase')->get();
+        $events = Workflow::query()->where('phase', Workflow::PHASE_EVENT)->with('editor')->orderBy('name')->get();
+
+        $outlines = [];
+        foreach (collect($globals)->concat($overrides)->concat($events) as $workflow) {
+            $outlines[$workflow->id] = $this->outline($workflow);
+        }
+
         return view('admin.workflows.index', [
-            'globals' => [
-                WorkflowResolver::global(Workflow::PHASE_LOGIN),
-                WorkflowResolver::global(Workflow::PHASE_AUTHORIZE),
-            ],
-            'overrides' => Workflow::query()->whereNotNull('application_id')->where('phase', '!=', Workflow::PHASE_EVENT)
-                ->with('application')->orderBy('phase')->get(),
-            'events' => Workflow::query()->where('phase', Workflow::PHASE_EVENT)->with('editor')->orderBy('name')->get(),
+            'globals' => $globals,
+            'overrides' => $overrides,
+            'events' => $events,
+            'outlines' => $outlines,
         ]);
+    }
+
+    /**
+     * Die Schritte eines Ablaufs in Reihenfolge als kurze Bezeichnungen, damit man
+     * in der Übersicht sieht, was passiert, ohne den Editor zu öffnen. Start, Ende
+     * und das Ergebnis „erlauben“ zählen nicht als Schritt.
+     *
+     * @return list<string>
+     */
+    private function outline(Workflow $workflow): array
+    {
+        $nodes = collect($workflow->graph['nodes'] ?? [])->keyBy('id');
+        $next = collect($workflow->graph['edges'] ?? [])->groupBy('from');
+
+        $queue = $nodes->filter(fn ($n) => $this->registry->get($n['type'] ?? '')?->isEntry())->keys()->all();
+        $seen = [];
+        $labels = [];
+
+        while ($queue !== []) {
+            $id = array_shift($queue);
+            if (isset($seen[$id]) || ! $nodes->has($id)) {
+                continue;
+            }
+            $seen[$id] = true;
+
+            $type = $this->registry->get($nodes[$id]['type'] ?? '');
+            if ($type && ! $type->isEntry() && ! in_array($type->key(), ['allow', 'deny', 'end'], true)) {
+                $labels[] = $type->label();
+            }
+
+            foreach ($next->get($id, []) as $edge) {
+                $queue[] = $edge['to'];
+            }
+        }
+
+        return array_values(array_unique($labels));
     }
 
     public function edit(Workflow $workflow): View

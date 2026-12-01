@@ -69,7 +69,6 @@ class KerberosController extends Controller
             'networks' => SystemSetting::windowsSsoNetworks(),
             'clientIp' => request()->ip(),
             'clientInNetwork' => WindowsSso::networkAllows(request()->ip()),
-            'introHidden' => SystemSetting::bool('kerberos_intro_hidden', false),
             'buttonEnabled' => SystemSetting::windowsLoginButtonEnabled(),
             'webserverUser' => request()->server('REMOTE_USER') ?? request()->server('AUTH_USER') ?? request()->server('REDIRECT_REMOTE_USER') ?? request()->server('PHP_AUTH_USER'),
             'source' => $loaded['source'],
@@ -106,7 +105,7 @@ class KerberosController extends Controller
 
         AuditLog::record('kerberos.keytab_uploaded', $request->user(), ['principals' => $keytab->principals()]);
 
-        return back()->with('status', 'Keytab gespeichert. Unten kannst du die Anmeldung gleich testen.');
+        return back()->with('status', 'Keytab gespeichert. Als Nächstes den Realm einem Verzeichnis zuordnen und die Anmeldung testen.');
     }
 
     public function destroy(Request $request): RedirectResponse
@@ -148,14 +147,6 @@ class KerberosController extends Controller
         AuditLog::record('kerberos.settings_changed', $request->user(), $settings + ['networks' => $entries]);
 
         return back()->with('status', 'Die Einstellungen der Windows-Anmeldung sind gespeichert.');
-    }
-
-    /** Einrichtungsassistent aus- oder wieder einblenden. */
-    public function updateIntro(Request $request): RedirectResponse
-    {
-        SystemSetting::set('kerberos_intro_hidden', $request->boolean('hidden') ? '1' : '0');
-
-        return back();
     }
 
     /**
