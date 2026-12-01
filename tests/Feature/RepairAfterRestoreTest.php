@@ -47,6 +47,17 @@ class RepairAfterRestoreTest extends TestCase
         $this->assertTrue(DB::table('migrations')->where('migration', 'like', '%create_workflows_tables')->exists());
     }
 
+    public function test_the_workflow_migration_survives_leftover_tables_and_uses_a_short_index_name(): void
+    {
+        // Ein abgebrochener Lauf (MySQL) hinterlässt die Tabellen, aber keinen Eintrag in der Migrationstabelle.
+        DB::table('migrations')->where('migration', 'like', '%create_workflows_tables')->delete();
+
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+
+        $this->assertTrue(Schema::hasIndex('workflow_acceptances', 'wf_accept_user_doc_ver_unique'));
+        $this->assertLessThanOrEqual(64, strlen('wf_accept_user_doc_ver_unique'));
+    }
+
     public function test_nothing_happens_when_no_table_is_in_the_way(): void
     {
         $this->artisan('db:repair-after-restore', ['--force' => true])
