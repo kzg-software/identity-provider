@@ -131,7 +131,8 @@
         html.dark .ring-laravel-500 { --tw-ring-color: rgba({{ $accentPalette['rgb'] }}, 0.55); }
         html.dark .bg-red-50 { background-color: rgba(239, 68, 68, 0.12); }
         html.dark .bg-red-100 { background-color: rgba(239, 68, 68, 0.18); }
-        html.dark .hover\:bg-red-100:hover { background-color: rgba(239, 68, 68, 0.2); }
+        html.dark .hover\:bg-red-100:hover, html.dark .hover\:bg-red-50:hover { background-color: rgba(239, 68, 68, 0.2); }
+        html.dark .hover\:text-red-600:hover { color: #fca5a5; }
         html.dark .bg-amber-50 { background-color: rgba(245, 158, 11, 0.12); }
         html.dark .bg-amber-100 { background-color: rgba(245, 158, 11, 0.18); }
         html.dark .hover\:bg-amber-100:hover { background-color: rgba(245, 158, 11, 0.2); }

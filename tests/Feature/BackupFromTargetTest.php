@@ -172,6 +172,40 @@ class BackupFromTargetTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['event' => 'admin.backup_deleted']);
     }
 
+    public function test_directory_accounts_confirm_with_a_typed_word_instead_of_a_password(): void
+    {
+        File::put($this->dir.'/auth-sicherung-a.authbak', 'a');
+        $adAdmin = User::factory()->create(['auth_source' => 'active_directory', 'password' => null, 'is_admin' => true, 'is_active' => true]);
+
+        $this->actingAs($adAdmin)->get(route('admin.backups.index'))
+            ->assertOk()
+            ->assertSee('BESTÄTIGEN');
+
+        $this->actingAs($adAdmin)->deleteJson(route('admin.backups.target.destroy'), [
+            'file' => 'auth-sicherung-a.authbak', 'current_password' => 'irgendwas',
+        ])->assertOk()->assertJson(['ok' => false]);
+        $this->assertFileExists($this->dir.'/auth-sicherung-a.authbak');
+
+        $this->actingAs($adAdmin)->deleteJson(route('admin.backups.target.destroy'), [
+            'file' => 'auth-sicherung-a.authbak', 'current_password' => 'bestätigen',
+        ])->assertOk()->assertJson(['ok' => true]);
+        $this->assertFileDoesNotExist($this->dir.'/auth-sicherung-a.authbak');
+    }
+
+    public function test_directory_accounts_can_also_download_and_restore_with_the_word(): void
+    {
+        $adAdmin = User::factory()->create(['auth_source' => 'active_directory', 'password' => null, 'is_admin' => true, 'is_active' => true]);
+
+        $this->actingAs($adAdmin)->from(route('admin.backups.index'))->post(route('admin.backups.download'), [
+            'password' => 'a-long-backup-password', 'password_confirmation' => 'a-long-backup-password', 'current_password' => 'falsch',
+        ])->assertSessionHasErrors('current_password');
+
+        // Mit dem Wort geht die Bestätigung durch, es fehlt hier nur die Überschreib-Bestätigung.
+        $this->actingAs($adAdmin)->from(route('admin.backups.index'))->post(route('admin.backups.restore'), [
+            'source' => 'target', 'file' => 'x.authbak', 'password' => 'a-long-backup-password', 'current_password' => 'BESTÄTIGEN',
+        ])->assertSessionHasErrors('confirm')->assertSessionDoesntHaveErrors('current_password');
+    }
+
     public function test_only_listed_backups_can_be_deleted(): void
     {
         File::put($this->dir.'/notizen.txt', 'x');

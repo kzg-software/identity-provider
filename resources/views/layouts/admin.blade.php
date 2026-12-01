@@ -155,5 +155,6 @@
     </div>
 
     <x-admin-search />
+    <x-whats-new />
 </div>
 @endsection

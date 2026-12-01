@@ -155,6 +155,57 @@ class UpdateChecker
     }
 
     /**
+     * Das Release zu einem bestimmten Tag (für „Was ist neu“ nach einem Update).
+     * Der Treffer bleibt lange im Cache. Ein Fehlschlag wird nur kurz gemerkt,
+     * damit eine nicht erreichbare GitHub-API nicht jede Seite ausbremst.
+     *
+     * @return array{tag: string, name: string|null, body: string|null, url: string, published_at: string|null}|null
+     */
+    public static function releaseFor(string $tag): ?array
+    {
+        if (! self::enabled() || Version::toSemver($tag) === null) {
+            return null;
+        }
+
+        $key = 'updates:release:'.Version::normalize($tag);
+        $cached = Cache::get($key);
+
+        if (is_array($cached)) {
+            return $cached['release'];
+        }
+
+        try {
+            $response = self::request()->timeout(4)->get('https://api.github.com/repos/'.self::repository().'/releases/tags/'.Version::normalize($tag));
+
+            if ($response->status() === 404) {
+                Cache::put($key, ['release' => null], now()->addHours(6));
+
+                return null;
+            }
+
+            $response->throw();
+            $data = (array) $response->json();
+
+            $release = [
+                'tag' => (string) ($data['tag_name'] ?? $tag),
+                'name' => ($data['name'] ?? null) ?: null,
+                'body' => ($data['body'] ?? null) ?: null,
+                'url' => $data['html_url'] ?? self::releaseUrl($tag),
+                'published_at' => $data['published_at'] ?? null,
+            ];
+
+            Cache::put($key, ['release' => $release], now()->addDays(30));
+
+            return $release;
+        } catch (Throwable $e) {
+            Log::info('Release-Notes nicht abrufbar: '.$e->getMessage());
+            Cache::put($key, ['release' => null], now()->addHour());
+
+            return null;
+        }
+    }
+
+    /**
      * @return array{tag: string, name: string|null, body: string|null, url: string, published_at: string|null}
      */
     private static function fetchLatestRelease(): array

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\SystemSetting;
+use App\Models\User;
 use App\Services\Backup\AutoBackupRunner;
 use App\Services\Backup\BackupDestination;
 use App\Services\Backup\BackupException;
@@ -44,6 +45,8 @@ class BackupController extends Controller
         return view('admin.backups.index', [
             'auto' => $auto,
             'targetLabel' => $this->targetLabel($destination),
+            'withPassword' => self::confirmsWithPassword(auth()->user()),
+            'confirmWord' => self::CONFIRM_WORD,
             'hasRemotePassword' => filled(SystemSetting::get('auto_backup_remote_password')),
             'hasS3Secret' => filled(SystemSetting::get('auto_backup_s3_secret')),
             'hasArchivePassword' => filled(SystemSetting::get('auto_backup_archive_password')),
@@ -249,8 +252,10 @@ class BackupController extends Controller
         $request->validate(['file' => ['required', 'string'], 'current_password' => ['required', 'string']]);
 
         $user = $request->user();
-        if (! $user->password || ! Hash::check($request->input('current_password'), $user->password)) {
-            return response()->json(['ok' => false, 'message' => 'Das Kontopasswort ist nicht korrekt.']);
+        if (! $this->identityConfirmed($user, (string) $request->input('current_password'))) {
+            return response()->json(['ok' => false, 'message' => self::confirmsWithPassword($user)
+                ? 'Das Kontopasswort ist nicht korrekt.'
+                : 'Bitte genau „'.self::CONFIRM_WORD.'“ eintippen.']);
         }
 
         try {
@@ -406,19 +411,47 @@ class BackupController extends Controller
         return back()->with('status', 'Verbindung zum Ziel erfolgreich – schreiben und löschen funktioniert.');
     }
 
+    /** Das Wort, das Konten ohne lokales Passwort (etwa aus dem Active Directory) zur Bestätigung eintippen. */
+    public const CONFIRM_WORD = 'BESTÄTIGEN';
+
+    /**
+     * Hat dieses Konto ein lokales Passwort, mit dem es sich bestätigen kann?
+     * Verzeichnis-Konten melden sich beim Domain Controller an und haben hier keines.
+     */
+    public static function confirmsWithPassword(?User $user): bool
+    {
+        return $user !== null && $user->auth_source === 'local' && filled($user->password);
+    }
+
+    /** Stimmt die Bestätigung: das Kontopasswort, oder bei Verzeichnis-Konten das eingetippte Wort? */
+    private function identityConfirmed(User $user, string $input): bool
+    {
+        if (self::confirmsWithPassword($user)) {
+            return Hash::check($input, $user->password);
+        }
+
+        $typed = mb_strtoupper(trim($input));
+
+        return in_array($typed, [self::CONFIRM_WORD, 'BESTAETIGEN'], true);
+    }
+
     private function confirmAccountPassword(Request $request): void
     {
+        $withPassword = self::confirmsWithPassword($request->user());
+
         $request->validate([
             'current_password' => ['required', 'string'],
         ], [
-            'current_password.required' => 'Bitte zur Bestätigung das eigene Kontopasswort eingeben.',
+            'current_password.required' => $withPassword
+                ? 'Bitte zur Bestätigung das eigene Kontopasswort eingeben.'
+                : 'Bitte zur Bestätigung „'.self::CONFIRM_WORD.'“ eintippen.',
         ]);
 
-        $user = $request->user();
-
-        if (! $user->password || ! Hash::check($request->input('current_password'), $user->password)) {
+        if (! $this->identityConfirmed($request->user(), (string) $request->input('current_password'))) {
             throw ValidationException::withMessages([
-                'current_password' => 'Das eingegebene Kontopasswort ist nicht korrekt.',
+                'current_password' => $withPassword
+                    ? 'Das eingegebene Kontopasswort ist nicht korrekt.'
+                    : 'Bitte genau „'.self::CONFIRM_WORD.'“ eintippen.',
             ]);
         }
     }

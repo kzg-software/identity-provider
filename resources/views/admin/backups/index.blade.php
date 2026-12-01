@@ -130,7 +130,7 @@
                                         <span x-show="i === 0" class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">Neueste</span>
                                     </button>
                                     <button type="button" @click="askDelete(f.name)" title="Diese Sicherung am Ziel löschen" aria-label="Löschen"
-                                            class="mr-2 shrink-0 rounded-md p-2 text-gray-400 hover:bg-red-50 hover:text-red-600">
+                                            class="mr-2 shrink-0 rounded-md p-2 text-gray-400 hover:bg-red-100 hover:text-red-600">
                                         <x-icon name="trash" class="h-4 w-4" />
                                     </button>
                                 </li>
@@ -145,8 +145,8 @@
                             </p>
                             <div class="flex flex-wrap items-end gap-3">
                                 <div class="min-w-[14rem]">
-                                    <label class="mb-1 block text-xs font-medium text-red-800">Dein Kontopasswort</label>
-                                    <input type="password" x-model="delPassword" autocomplete="current-password" @keydown.enter.prevent="confirmDelete()"
+                                    <label class="mb-1 block text-xs font-medium text-red-800">{{ $withPassword ? 'Dein Kontopasswort' : 'Zur Bestätigung „'.$confirmWord.'“ eintippen' }}</label>
+                                    <input type="{{ $withPassword ? 'password' : 'text' }}" x-model="delPassword" autocomplete="{{ $withPassword ? 'current-password' : 'off' }}" @keydown.enter.prevent="confirmDelete()"
                                            class="block w-full rounded-md border border-red-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-red-500 focus:ring-red-500">
                                 </div>
                                 <x-button type="button" variant="danger" size="sm" @click="confirmDelete()" x-bind:disabled="delBusy || delPassword === ''">
@@ -204,8 +204,11 @@
                         Vorher legt das System eine Rücksicherung des jetzigen Stands unter <code>storage/framework/backups/</code> ab.
                     </div>
                     <div class="max-w-sm">
-                        <x-input-label value="Dein Kontopasswort zur Bestätigung" />
-                        <x-input type="password" name="current_password" required autocomplete="current-password" />
+                        <x-input-label :value="$withPassword ? 'Dein Kontopasswort zur Bestätigung' : 'Zur Bestätigung „'.$confirmWord.'“ eintippen'" />
+                        <x-input type="{{ $withPassword ? 'password' : 'text' }}" name="current_password" required autocomplete="{{ $withPassword ? 'current-password' : 'off' }}" placeholder="{{ $withPassword ? '' : $confirmWord }}" />
+                        @unless ($withPassword)
+                            <p class="mt-1 text-xs text-gray-500">Dein Konto kommt aus dem Verzeichnis und hat hier kein eigenes Passwort.</p>
+                        @endunless
                     </div>
                     <label class="flex items-start gap-2 text-sm text-gray-700">
                         <x-checkbox name="confirm" value="1" class="mt-0.5" />
@@ -413,8 +416,8 @@
                     <x-input type="password" name="password_confirmation" required autocomplete="new-password" />
                 </div>
                 <div>
-                    <x-input-label value="Dein Kontopasswort zur Bestätigung" />
-                    <x-input type="password" name="current_password" required autocomplete="current-password" />
+                    <x-input-label :value="$withPassword ? 'Dein Kontopasswort zur Bestätigung' : 'Zur Bestätigung „'.$confirmWord.'“ eintippen'" />
+                    <x-input type="{{ $withPassword ? 'password' : 'text' }}" name="current_password" required autocomplete="{{ $withPassword ? 'current-password' : 'off' }}" placeholder="{{ $withPassword ? '' : $confirmWord }}" />
                     @error('current_password')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
 

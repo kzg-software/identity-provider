@@ -124,5 +124,7 @@
     </div>
 
     <x-app-footer />
+
+    <x-whats-new />
 </div>
 @endsection

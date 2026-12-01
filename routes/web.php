@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\SystemStatusController;
 use App\Http\Controllers\Admin\SystemUpdateController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\WhatsNewController;
 use App\Http\Controllers\Admin\WorkflowController;
 use App\Http\Controllers\Auth\KerberosController;
 use App\Http\Controllers\Auth\LoginController;
@@ -240,6 +241,8 @@ Route::middleware('auth')->group(function () {
         Route::delete('mail-queue/failed', [MailQueueController::class, 'flush'])->name('mail-queue.flush');
         Route::delete('mail-queue/{uuid}', [MailQueueController::class, 'forget'])->name('mail-queue.forget');
 
+        Route::get('whats-new', [WhatsNewController::class, 'show'])->name('whats-new.show');
+        Route::post('whats-new/dismiss', [WhatsNewController::class, 'dismiss'])->name('whats-new.dismiss');
         Route::get('updates', [SystemUpdateController::class, 'index'])->name('updates.index');
         Route::post('updates/check', [SystemUpdateController::class, 'check'])->name('updates.check');
 
