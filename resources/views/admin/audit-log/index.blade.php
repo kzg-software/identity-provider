@@ -108,18 +108,18 @@
                     <td colspan="6" class="bg-gray-50 px-4 py-3 sm:px-6">
                         <dl class="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
                             <div class="flex gap-2 text-xs">
-                                <dt class="w-28 shrink-0 font-medium text-gray-500">Genauer Zeitpunkt</dt>
+                                <dt class="w-48 shrink-0 break-words font-medium text-gray-500">Genauer Zeitpunkt</dt>
                                 <dd class="text-gray-700">{{ $log->created_at?->format('d.m.Y H:i:s') }}</dd>
                             </div>
                             @foreach (($log->metadata ?? []) as $key => $value)
                                 <div class="flex gap-2 text-xs">
-                                    <dt class="w-28 shrink-0 font-medium text-gray-500">{{ $key }}</dt>
+                                    <dt class="w-48 shrink-0 break-words font-medium text-gray-500">{{ $key }}</dt>
                                     <dd class="min-w-0 break-words text-gray-700">{{ is_scalar($value) || $value === null ? ($value ?? '–') : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</dd>
                                 </div>
                             @endforeach
                             @if ($log->user_agent)
                                 <div class="flex gap-2 text-xs sm:col-span-2">
-                                    <dt class="w-28 shrink-0 font-medium text-gray-500">User-Agent</dt>
+                                    <dt class="w-48 shrink-0 break-words font-medium text-gray-500">User-Agent</dt>
                                     <dd class="min-w-0 break-words text-gray-700">{{ $log->user_agent }}</dd>
                                 </div>
                             @endif

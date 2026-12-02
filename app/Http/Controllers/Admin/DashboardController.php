@@ -37,7 +37,7 @@ class DashboardController extends Controller
             'directories_connected' => Directory::where('is_active', true)->count(),
         ];
 
-        $recentLogins = AuditLog::whereIn('event', ['login.success', 'login.failed'])
+        $recentLogins = AuditLog::whereIn('event', ['login.success', 'login.windows_sso', 'login.failed'])
             ->latest('created_at')
             ->limit(8)
             ->get();

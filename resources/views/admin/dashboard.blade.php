@@ -145,7 +145,14 @@
                             <td class="whitespace-nowrap px-4 py-2.5 text-gray-500">{{ $log->created_at?->format('d.m.Y H:i') }}</td>
                             <td class="px-4 py-2.5 text-gray-900">{{ $log->user?->name ?? ($log->metadata['username'] ?? '–') }}</td>
                             <td class="px-4 py-2.5">
-                                <x-badge :color="$log->event === 'login.success' ? 'green' : 'red'">{{ $log->event === 'login.success' ? 'Erfolgreich' : 'Fehlgeschlagen' }}</x-badge>
+                                @if ($log->event === 'login.failed')
+                                    <x-badge color="red">Fehlgeschlagen</x-badge>
+                                @else
+                                    <x-badge color="green">Erfolgreich</x-badge>
+                                    @if ($log->event === 'login.windows_sso')
+                                        <span class="ml-1 text-xs text-gray-500">über Windows</span>
+                                    @endif
+                                @endif
                             </td>
                             <td class="px-4 py-2.5 text-gray-500">{{ $log->ip_address ?: '–' }}</td>
                         </tr>

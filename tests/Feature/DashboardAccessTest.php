@@ -231,6 +231,19 @@ class DashboardAccessTest extends TestCase
         $response->assertSee('>2<', false);
     }
 
+    public function test_windows_logins_show_up_in_the_recent_logins_list(): void
+    {
+        $admin = User::factory()->create(['auth_source' => 'local', 'is_admin' => true, 'is_active' => true]);
+        $windowsUser = User::factory()->create(['name' => 'Wilma Windows', 'is_active' => true]);
+
+        AuditLog::record('login.windows_sso', $windowsUser, ['method' => 'kerberos']);
+
+        $this->actingAs($admin)->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Wilma Windows')
+            ->assertSee('über Windows');
+    }
+
     public function test_category_section_appears_already_with_a_single_application(): void
     {
         $user = User::factory()->create(['auth_source' => 'local', 'is_admin' => false, 'is_active' => true]);
