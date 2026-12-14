@@ -27,7 +27,7 @@ braucht. Kein Node, kein Build-Schritt, keine externen CDNs.
 **Anmeldung**
 
 - Lokale Konten, Active Directory und LDAP, auch mehrere Verzeichnisse gleichzeitig
-- Windows-Anmeldung (Kerberos): im Firmennetz ohne Passworteingabe
+- Windows-Anmeldung (Kerberos): im Firmennetz ohne Passworteingabe, das System prüft das Ticket selbst
 - Passkeys und Authenticator-Apps als zweiter Faktor oder ganz ohne Passwort
 - Vertrauenswürdige Geräte, Hinweis per E-Mail bei Anmeldung von einem neuen Gerät
 
@@ -56,16 +56,33 @@ braucht. Kein Node, kein Build-Schritt, keine externen CDNs.
 
 Alle Bilder stammen aus der [Demo](#demo-ausprobieren) mit erfundenen Daten.
 
-| | |
-|---|---|
-| ![Anmeldung](docs/screenshots/login.png) | ![Übersicht in der Administration](docs/screenshots/admin-dashboard.png) |
-| Anmeldeseite | Übersicht für Administratoren |
-| ![Anwendungen](docs/screenshots/applications.png) | ![Benutzer](docs/screenshots/users.png) |
-| Anwendungen mit OIDC und SAML | Benutzer aus AD und lokale Konten |
-| ![Verzeichnisse](docs/screenshots/directories.png) | ![Audit-Log](docs/screenshots/audit-log.png) |
-| Verzeichnisse mit Status der Synchronisierung | Audit-Log |
-| ![Systemeinstellungen](docs/screenshots/settings.png) | |
-| Systemeinstellungen mit Übersicht, was noch fehlt | |
+**Anmeldeseite**
+
+![Anmeldung](docs/screenshots/login.png)
+
+**Übersicht für Administratoren**
+
+![Übersicht in der Administration](docs/screenshots/admin-dashboard.png)
+
+**Anwendungen mit OIDC und SAML**
+
+![Anwendungen](docs/screenshots/applications.png)
+
+**Benutzer aus AD und lokale Konten**
+
+![Benutzer](docs/screenshots/users.png)
+
+**Verzeichnisse mit Status der Synchronisierung**
+
+![Verzeichnisse](docs/screenshots/directories.png)
+
+**Audit-Log**
+
+![Audit-Log](docs/screenshots/audit-log.png)
+
+**Einstellungen mit Abschnitten für Aussehen, Sicherheit und E-Mail**
+
+![Einstellungen](docs/screenshots/settings.png)
 
 ## Installation
 
@@ -231,7 +248,7 @@ https://auth.firma.de/.well-known/openid-configuration
 | Token widerrufen | `POST /oauth/revoke` |
 
 Das Client-Secret ist nur direkt nach dem Anlegen im Klartext zu sehen. Die
-Signaturschlüssel werden unter **OIDC-Schlüssel** rotiert.
+Signaturschlüssel werden unter **Schlüssel & Zertifikate** rotiert, auf Wunsch automatisch (Standard).
 
 <details>
 <summary>Ablauf Authorization Code mit PKCE</summary>
@@ -266,7 +283,7 @@ und ACS-URL des Service Providers eintragen.
 
 Standardmäßig gehen `uid`, `mail`, `displayName`, `department` und `groups`
 mit. Das Mapping lässt sich pro Anwendung ändern. Zertifikate liegen unter
-**SAML-Zertifikate**, mit Rotation und Warnung vor dem Ablauf. Signierte
+**Schlüssel & Zertifikate**, mit Rotation und Warnung vor dem Ablauf. Signierte
 AuthnRequests müssen über das POST-Binding kommen.
 
 ### Abmeldung, Zugriff und Provisionierung
@@ -331,23 +348,32 @@ empfohlen.
 - Synchronisiert wird täglich komplett und auf Wunsch alle zehn Minuten nur das
   Geänderte. Verschachtelte Gruppen werden aufgelöst.
 - Anmeldung und Synchronisierung lassen sich auf bestimmte Gruppen beschränken.
-- Unter **Rollen-Mapping** werden AD-Gruppen zu Rollen, zum Beispiel `admin`.
+- Unter **Rollen-Zuordnung** werden AD-Gruppen zu Rollen, zum Beispiel `admin`.
   Der lokale Administrator bleibt als Notzugang immer erhalten.
 
-Für die **Windows-Anmeldung** prüft der Webserver das Kerberos-Ticket und reicht
-den Benutzernamen als `REMOTE_USER` weiter. Das System sucht den Benutzer im AD,
-gleicht ihn ab und meldet ihn an.
+Für die **Windows-Anmeldung** prüft das System das Kerberos-Ticket des Browsers
+selbst. Dafür braucht es nur ein Dienstkonto, einen SPN und ein Keytab. Ein
+Webserver-Modul (IIS, Apache) ist nicht nötig, und ein Reverse Proxy davor ist
+unproblematisch. Das System sucht den Benutzer im AD, gleicht ihn ab und meldet
+ihn an.
 
-- **IIS:** Windows-Authentifizierung an, anonyme aus, `Negotiate` vor `NTLM`,
-  SPN registrieren (`setspn -S HTTP/auth.firma.local FIRMA\svc-auth`).
-- **Apache:** `mod_auth_gssapi` mit Keytab.
-- **nginx** kann kein Kerberos. Apache oder IIS davorstellen oder den
-  eingebauten Endpunkt `/auth/negotiate` nutzen. Der prüft den gemeldeten Namen
-  aber nicht gegen den Domain Controller und ist nur für abgeschottete Netze
-  gedacht.
+1. Dienstkonto mit AES256 anlegen, SPN registrieren
+   (`setspn -S HTTP/auth.firma.local FIRMA\svc-auth`).
+2. Keytab erzeugen
+   (`ktpass /princ svc-auth@FIRMA.LOCAL /mapuser FIRMA\svc-auth /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out auth.keytab`).
+3. Unter **Administration, Anmeldung, Windows-Anmeldung** das Keytab hochladen und am Verzeichnis
+   das Feld **Kerberos Realm** (`FIRMA.LOCAL`) setzen.
+4. Server in die Intranetzone der Browser aufnehmen, dann dort **Jetzt testen**.
 
-Die ausführliche Anleitung mit Beispielkonfigurationen zeigt der
-Einrichtungsassistent im Schritt Windows-Anmeldung.
+Die vollständige Anleitung mit allen Werten, Browser-Einstellungen und
+Fehlersuche steht in [docs/KERBEROS.md](docs/KERBEROS.md).
+
+Die Windows-Anmeldung lässt sich auf bestimmte Netze beschränken (z. B. nur das Firmennetz). Von außerhalb erscheint gleich die Anmeldung mit Passwort und Passkey.
+
+Der alte Endpunkt `/auth/negotiate` (NTLM) ist **veraltet** und wird in einer
+späteren Version abgeschaltet. Er prüft den gemeldeten Namen nicht gegen den
+Domain Controller. Er lässt sich unter **Administration, Anmeldung, Windows-Anmeldung** abschalten.
+Webserver, die `REMOTE_USER` setzen (IIS, Apache), funktionieren weiterhin.
 
 ## Betrieb
 
@@ -372,6 +398,7 @@ Einrichtungsassistent im Schritt Windows-Anmeldung.
 |---|---|
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Alle Installationswege im Detail, Reverse Proxy, Betrieb |
 | [`deploy/README.md`](deploy/README.md) | Installations- und Update-Skripte für eine eigene VM |
+| [`docs/KERBEROS.md`](docs/KERBEROS.md) | Kerberos-Anmeldung einrichten: Dienstkonto, SPN, Keytab, Browser, Fehlersuche |
 | [`docs/BACKUP.md`](docs/BACKUP.md) | Datensicherung und Wiederherstellung |
 | [`docs/INSTANZEN.md`](docs/INSTANZEN.md) | Umbenennen, Adresse ändern, Test- und Produktivinstanz |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Entwicklungsumgebung und Tests (`php artisan test`) |

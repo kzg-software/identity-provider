@@ -50,8 +50,8 @@ class Workflow extends Model
     public static function phaseLabel(string $phase): string
     {
         return match ($phase) {
-            self::PHASE_LOGIN => 'Login',
-            self::PHASE_AUTHORIZE => 'Authorize / SSO',
+            self::PHASE_LOGIN => 'Anmeldung',
+            self::PHASE_AUTHORIZE => 'Öffnen einer Anwendung',
             self::PHASE_EVENT => 'Ereignis',
             default => $phase,
         };

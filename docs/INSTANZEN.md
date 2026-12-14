@@ -6,7 +6,7 @@ Der Name, der in der Oberfläche und im Browser Tab steht, ist eine
 Einstellung in der Datenbank. So ändern Sie ihn:
 
 1. Als Administrator anmelden.
-2. **Administration, Systemeinstellungen** öffnen.
+2. **Administration, System, Einstellungen** öffnen.
 3. Feld **Systemname** ändern und speichern.
 
 Mehr ist nicht nötig. Logo, Favicon und Login Hintergrund ändern Sie auf
@@ -25,7 +25,7 @@ von `https://auth.alt.de` auf `https://auth.neu.de`:
 
 2. Den Reverse Proxy auf die neue Domain umstellen und ein passendes
    Zertifikat hinterlegen.
-3. In **Administration, Systemeinstellungen** das Feld **Basis URL** auf die
+3. In **Administration, System, Einstellungen** das Feld **Basis URL** auf die
    neue Adresse setzen.
 4. Neu starten:
 
@@ -112,7 +112,7 @@ Im Reverse Proxy zwei Einträge anlegen: `auth.firma.de` zeigt auf Port 8080,
    öffnen.
 3. **Aus Sicherung wiederherstellen** wählen und die Datei einspielen.
 4. Danach in der Testinstanz `APP_URL`, `APP_NAME` und die **Basis URL** in den
-   Systemeinstellungen auf die Testwerte umstellen (Abschnitt 3).
+   Einstellungen auf die Testwerte umstellen (Abschnitt 3).
 
 So testen Sie Updates oder Konfigurationsänderungen mit echten Daten, ohne die
 Produktivinstanz anzufassen.

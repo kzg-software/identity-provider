@@ -1,7 +1,11 @@
 @extends('layouts.admin')
 
 @section('admin-content')
-@php $provider = $application->provider; @endphp
+@php
+    $provider = $application->provider;
+    // Frühere Links auf den Reiter "Darstellung" führen zu "Allgemein".
+    $tab = $tab === 'darstellung' ? 'allgemein' : $tab;
+@endphp
 
 <x-page-header :title="$application->name" :back="route('admin.applications.index')" back-label="Alle Anwendungen">
     <x-slot:actions>
@@ -29,8 +33,9 @@
     'zugriff' => 'Zugriff',
     'provisionierung' => 'Provisionierung',
     'workflow' => 'Workflow',
-    'darstellung' => 'Darstellung',
 ]" />
+
+<div class="max-w-3xl">
 
 @if ($tab === 'workflow')
     @php
@@ -147,43 +152,36 @@
 @endif
 
 @if ($tab === 'provider')
-    <div class="space-y-6">
-        @if ($provider)
-            <x-card title="Zugeordneter Provider">
-                <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-base font-semibold text-gray-900">{{ $provider->name }}</span>
-                            <x-provider-badge :provider="$provider" />
-                        </div>
-                        <p class="mt-1 text-sm {{ $provider->isConfigured() && $provider->is_active ? 'text-emerald-600' : 'text-amber-600' }}">
-                            @if (! $provider->is_active)
-                                Provider ist deaktiviert – Anmeldungen schlagen fehl.
-                            @elseif ($provider->isConfigured())
-                                Aktiv und vollständig konfiguriert.
-                            @else
-                                Konfiguration unvollständig – bitte im Provider prüfen.
-                            @endif
-                        </p>
-                        @if ($provider->isOidc() && $provider->oauthClient)
-                            <p class="mt-2 text-xs text-gray-500">Client ID: <code class="rounded bg-gray-100 px-1">{{ $provider->oauthClient->client_id }}</code></p>
-                        @elseif ($provider->isSaml() && $provider->samlServiceProvider)
-                            <p class="mt-2 text-xs text-gray-500">Entity ID: <code class="rounded bg-gray-100 px-1">{{ $provider->samlServiceProvider->entity_id }}</code></p>
+    @if ($provider)
+        <x-card title="Zugeordneter Provider">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-base font-semibold text-gray-900">{{ $provider->name }}</span>
+                        <x-provider-badge :provider="$provider" />
+                    </div>
+                    <p class="mt-1 text-sm {{ $provider->isConfigured() && $provider->is_active ? 'text-emerald-700' : 'text-amber-700' }}">
+                        @if (! $provider->is_active)
+                            Provider ist deaktiviert, Anmeldungen schlagen fehl.
+                        @elseif ($provider->isConfigured())
+                            Aktiv und vollständig eingerichtet.
+                        @else
+                            Einrichtung unvollständig, bitte im Provider prüfen.
                         @endif
-                    </div>
-                    <div class="flex flex-col gap-2">
-                        <x-button tag="a" href="{{ route('admin.providers.show', $provider) }}" size="sm">Provider öffnen</x-button>
-                        <x-confirm-form :action="route('admin.applications.provider.detach', $application)" method="DELETE"
-                                        title="Provider entfernen"
-                                        message="Die Verknüpfung wird aufgehoben. Der Provider selbst bleibt bestehen und kann anderen Anwendungen zugewiesen werden."
-                                        label="Verknüpfung aufheben" variant="secondary" size="sm" />
-                    </div>
+                    </p>
+                    @if ($provider->isOidc() && $provider->oauthClient)
+                        <p class="mt-2 text-xs text-gray-500">Client-ID: <code class="rounded bg-gray-100 px-1">{{ $provider->oauthClient->client_id }}</code></p>
+                    @elseif ($provider->isSaml() && $provider->samlServiceProvider)
+                        <p class="mt-2 text-xs text-gray-500">Entity-ID: <code class="rounded bg-gray-100 px-1">{{ $provider->samlServiceProvider->entity_id }}</code></p>
+                    @endif
                 </div>
-            </x-card>
+                <x-button tag="a" href="{{ route('admin.providers.show', $provider) }}" size="sm">Provider öffnen</x-button>
+            </div>
 
-            <x-card title="Provider wechseln">
-                <form method="POST" action="{{ route('admin.applications.provider.attach', $application) }}" class="flex flex-wrap items-end gap-2">
-                    @csrf
+            <form method="POST" action="{{ route('admin.applications.provider.attach', $application) }}" class="mt-5 flex flex-wrap items-end gap-2 border-t border-gray-100 pt-5">
+                @csrf
+                <div>
+                    <x-input-label value="Anderen Provider zuweisen" />
                     <x-select name="provider_id" class="!w-72">
                         @foreach ($allProviders as $p)
                             <option value="{{ $p->id }}" @selected($p->id === $provider->id)>
@@ -191,49 +189,56 @@
                             </option>
                         @endforeach
                     </x-select>
+                </div>
+                <x-button type="submit" size="sm">Zuweisen</x-button>
+            </form>
+        </x-card>
+
+        <div class="mt-6">
+            <x-confirm-form :action="route('admin.applications.provider.detach', $application)" method="DELETE"
+                            title="Provider entfernen"
+                            message="Die Verknüpfung wird aufgehoben. Der Provider selbst bleibt bestehen und kann anderen Anwendungen zugewiesen werden."
+                            label="Verknüpfung aufheben" variant="secondary" size="sm" />
+        </div>
+    @else
+        <x-card title="Kein Provider zugeordnet"
+                description="Diese Anwendung erscheint im Portal, kann aber noch keine Anmeldung durchführen.">
+            <div class="flex flex-wrap gap-2">
+                <x-button tag="a" href="{{ route('admin.providers.create', ['type' => 'oidc', 'application' => $application->id]) }}" size="sm">
+                    <x-icon name="plus" class="h-4 w-4" />OAuth-/OIDC-Provider anlegen
+                </x-button>
+                <x-button tag="a" href="{{ route('admin.providers.create', ['type' => 'saml', 'application' => $application->id]) }}" variant="secondary" size="sm">
+                    <x-icon name="plus" class="h-4 w-4" />SAML-Provider anlegen
+                </x-button>
+            </div>
+
+            @if ($unassignedProviders->isNotEmpty())
+                <form method="POST" action="{{ route('admin.applications.provider.attach', $application) }}" class="mt-4 flex flex-wrap items-end gap-2 border-t border-gray-100 pt-4">
+                    @csrf
+                    <div>
+                        <x-input-label value="Bestehenden (freien) Provider zuweisen" />
+                        <x-select name="provider_id" class="!w-72">
+                            @foreach ($unassignedProviders as $p)
+                                <option value="{{ $p->id }}">{{ $p->name }} ({{ $p->typeLabel() }})</option>
+                            @endforeach
+                        </x-select>
+                    </div>
                     <x-button type="submit" size="sm">Zuweisen</x-button>
                 </form>
-            </x-card>
-        @else
-            <x-card title="Kein Provider zugeordnet"
-                    description="Diese Anwendung erscheint im Portal, kann aber noch keine Anmeldung durchführen.">
-                <div class="flex flex-wrap gap-2">
-                    <x-button tag="a" href="{{ route('admin.providers.create', ['type' => 'oidc', 'application' => $application->id]) }}" size="sm">
-                        <x-icon name="plus" class="h-4 w-4" />OAuth-/OIDC-Provider anlegen
-                    </x-button>
-                    <x-button tag="a" href="{{ route('admin.providers.create', ['type' => 'saml', 'application' => $application->id]) }}" variant="secondary" size="sm">
-                        <x-icon name="plus" class="h-4 w-4" />SAML-Provider anlegen
-                    </x-button>
-                </div>
-
-                @if ($unassignedProviders->isNotEmpty())
-                    <form method="POST" action="{{ route('admin.applications.provider.attach', $application) }}" class="mt-4 flex flex-wrap items-end gap-2 border-t border-gray-100 pt-4">
-                        @csrf
-                        <div>
-                            <x-input-label value="Bestehenden (freien) Provider zuweisen" />
-                            <x-select name="provider_id" class="!w-72">
-                                @foreach ($unassignedProviders as $p)
-                                    <option value="{{ $p->id }}">{{ $p->name }} ({{ $p->typeLabel() }})</option>
-                                @endforeach
-                            </x-select>
-                        </div>
-                        <x-button type="submit" size="sm">Zuweisen</x-button>
-                    </form>
-                @endif
-            </x-card>
-        @endif
-    </div>
+            @endif
+        </x-card>
+    @endif
 @endif
 
 @if ($tab === 'zugriff')
     <x-card title="Zugriffsregeln"
-            description="Ohne Regeln haben alle angemeldeten Benutzer Zugriff. Deny hat immer Vorrang vor Allow.">
+            description="Ohne Regeln haben alle angemeldeten Benutzer Zugriff. „Verbieten“ hat immer Vorrang vor „Erlauben“.">
         <x-table :heads="['Effekt', 'Typ', 'Wert', 'Priorität', '']" class="mb-4">
             <tbody class="divide-y divide-gray-100">
                 @forelse ($application->accessPolicies as $policy)
                     <tr class="hover:bg-gray-50">
-                        <td class="px-3 py-2"><x-badge :color="$policy->effect === 'deny' ? 'red' : 'green'">{{ $policy->effect }}</x-badge></td>
-                        <td class="px-3 py-2 text-gray-600">{{ $policy->subject_type }}</td>
+                        <td class="px-3 py-2"><x-badge :color="$policy->effect === 'deny' ? 'red' : 'green'">{{ $policy->effect === 'deny' ? 'Verbieten' : 'Erlauben' }}</x-badge></td>
+                        <td class="px-3 py-2 text-gray-600">{{ ['group' => 'Gruppe', 'user' => 'Benutzer', 'domain' => 'Domain'][$policy->subject_type] ?? $policy->subject_type }}</td>
                         <td class="px-3 py-2 text-gray-600">{{ $policy->subject_value }}</td>
                         <td class="px-3 py-2 text-gray-600">{{ $policy->priority }}</td>
                         <td class="px-3 py-2 text-right">
@@ -250,8 +255,8 @@
         <form method="POST" action="{{ route('admin.applications.policies.store', $application) }}" class="flex flex-wrap items-end gap-2">
             @csrf
             <x-select name="effect" class="!w-40">
-                <option value="allow">Allow</option>
-                <option value="deny">Deny</option>
+                <option value="allow">Erlauben</option>
+                <option value="deny">Verbieten</option>
             </x-select>
             <x-select name="subject_type" class="!w-40">
                 <option value="group">Gruppe</option>
@@ -386,8 +391,8 @@
     @endif
 @endif
 
-@if ($tab === 'darstellung')
-    <x-card title="Darstellung im Portal">
+@if ($tab === 'allgemein')
+    <x-card title="Darstellung im Portal" class="mt-6">
         <form method="POST" action="{{ route('admin.applications.update', $application) }}" enctype="multipart/form-data" class="space-y-5">
             @csrf @method('PUT')
             <input type="hidden" name="section" value="darstellung">
@@ -406,7 +411,7 @@
                     @if ($application->logo_path)
                         <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($application->logo_path) }}" alt="" class="h-12 w-12 rounded object-contain bg-gray-50">
                     @else
-                        <span class="flex h-12 w-12 items-center justify-center rounded bg-laravel-50 text-laravel-600"><x-icon name="building" class="h-5 w-5" /></span>
+                        <span class="flex h-12 w-12 items-center justify-center rounded bg-gray-100 text-gray-400"><x-icon name="building" class="h-5 w-5" /></span>
                     @endif
                     <x-image-upload-input name="logo" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" preview-class="h-12 w-12" />
                 </div>
@@ -415,9 +420,7 @@
             <x-button type="submit" size="sm">Speichern</x-button>
         </form>
     </x-card>
-@endif
 
-@if ($tab === 'allgemein')
     <x-danger-zone class="mt-6">
         <p class="w-full text-sm text-red-700">Die Anwendung {{ $application->name }} wird endgültig gelöscht. Ein zugeordneter Provider bleibt bestehen.</p>
         <x-confirm-form :action="route('admin.applications.destroy', $application)"
@@ -426,4 +429,5 @@
                         label="Anwendung löschen" size="sm" />
     </x-danger-zone>
 @endif
+</div>
 @endsection

@@ -2,16 +2,16 @@
 
 @php
     $sections = [
-        ['id' => 'overview', 'label' => 'Übersicht', 'icon' => 'grid', 'desc' => 'Was ist eingerichtet, was fehlt noch?'],
-        ['id' => 'general', 'label' => 'Allgemein', 'icon' => 'cog', 'desc' => 'Name, Adresse, Zeitzone, Sprache'],
-        ['id' => 'appearance', 'label' => 'Erscheinungsbild', 'icon' => 'paint', 'desc' => 'Farbe, Symbol, Titel, Hintergrund, eigenes CSS'],
-        ['id' => 'images', 'label' => 'Bilder', 'icon' => 'image', 'desc' => 'Banner, Favicon, Login-Hintergründe'],
-        ['id' => 'login', 'label' => 'Anmeldung', 'icon' => 'login', 'desc' => 'Windows-Anmeldung'],
-        ['id' => 'security', 'label' => 'Sicherheit', 'icon' => 'shield-check', 'desc' => 'Passwörter, Sperre, Zwei-Faktor, Passkeys'],
-        ['id' => 'email', 'label' => 'E-Mail', 'icon' => 'mail', 'desc' => 'Versand und Testnachricht'],
-        ['id' => 'audit', 'label' => 'Protokoll', 'icon' => 'journal', 'desc' => 'Aufbewahrung und Syslog'],
-        ['id' => 'maintenance', 'label' => 'Wartung', 'icon' => 'warning', 'desc' => 'System für Benutzer sperren'],
+        ['id' => 'overview', 'label' => 'Überblick', 'desc' => 'Sicherheits-Check, letzte Änderungen, Sichern'],
+        ['id' => 'general', 'label' => 'Allgemein', 'desc' => 'Name, Adresse, Zeitzone, Sprache'],
+        ['id' => 'appearance', 'label' => 'Aussehen', 'desc' => 'Farbe, Symbol, Banner, Anmeldeseite'],
+        ['id' => 'security', 'label' => 'Sicherheit', 'desc' => 'Passwörter, Sperre, Zwei-Faktor, Passkeys'],
+        ['id' => 'email', 'label' => 'E-Mail', 'desc' => 'Versand und Testnachricht'],
+        ['id' => 'audit', 'label' => 'Audit-Log', 'desc' => 'Aufbewahrung und Weiterleitung'],
+        ['id' => 'maintenance', 'label' => 'Wartung', 'desc' => 'System für Benutzer sperren'],
     ];
+    $sectionLabels = collect($sections)->pluck('label', 'id')->all();
+    $okCount = collect($checks)->where('status', 'ok')->count();
 
     $mailEnabled = ($settings['mail_enabled'] ?? '0') === '1';
     $maintenanceOn = ($settings['maintenance_mode'] ?? '0') === '1';
@@ -20,23 +20,23 @@
     $usesHttps = str_starts_with((string) ($settings['base_url'] ?? ''), 'https://');
 
     // Kurzstatus je Abschnitt, wird in der Navigation angezeigt.
+    $warnCount = collect($checks)->where('status', 'warn')->count();
     $sectionStatus = [
+        'overview' => $warnCount > 0 ? [$warnCount.' offen', 'amber'] : null,
         'email' => $mailEnabled
             ? ($mailConfigured ? ['Aktiv', 'green'] : ['Unvollständig', 'amber'])
             : ['Aus', 'gray'],
         'maintenance' => $maintenanceOn ? ['Aktiv', 'amber'] : null,
         'audit' => $syslogOn ? ['Syslog', 'green'] : null,
-        'images' => $logoPath ? null : ['Kein Banner', 'gray'],
     ];
 
     // In welchem Abschnitt liegt ein Feld? Damit Fehler den richtigen Abschnitt öffnen.
     $fieldSection = static function (string $field): string {
         return match (true) {
-            in_array($field, ['logo', 'favicon', 'login_background'], true) => 'images',
+            in_array($field, ['logo', 'favicon', 'login_background'], true) => 'appearance',
             in_array($field, ['accent_color', 'login_layout', 'logo_height_header', 'logo_height_login'], true),
             str_starts_with($field, 'brand_icon_'), str_starts_with($field, 'login_title_'), str_starts_with($field, 'header_title_'),
             str_starts_with($field, 'login_background_'), str_starts_with($field, 'custom_css') => 'appearance',
-            $field === 'windows_sso_enabled' => 'login',
             str_starts_with($field, 'password_'), str_starts_with($field, 'login_'), str_starts_with($field, 'trusted_device_'),
             str_starts_with($field, 'passkey_'), str_starts_with($field, 'new_device_') => 'security',
             str_starts_with($field, 'mail_'), $field === 'test_email' => 'email',
@@ -47,51 +47,14 @@
     };
     $errorSections = collect($errors->keys())->map($fieldSection)->unique()->values();
 
-    // "Übersicht": Prüfpunkte mit Zustand und Sprung in den passenden Abschnitt.
-    $checks = [
-        [
-            'ok' => $usesHttps, 'section' => 'general', 'action' => 'Prüfen',
-            'title' => 'Basis-URL mit HTTPS',
-            'text' => $usesHttps
-                ? 'Das System ist über HTTPS erreichbar.'
-                : 'Die Basis-URL beginnt nicht mit https://. Anmeldungen sollten verschlüsselt laufen.',
-        ],
-        [
-            'ok' => $mailEnabled && $mailConfigured, 'section' => 'email', 'action' => 'Einrichten',
-            'title' => 'E-Mail-Versand',
-            'text' => $mailEnabled && $mailConfigured
-                ? 'Aktiv. Passwort-Zurücksetzen und Benachrichtigungen per E-Mail funktionieren.'
-                : 'Nicht eingerichtet. Ohne E-Mail-Versand gibt es kein „Passwort vergessen“ und keine Benachrichtigungen.',
-        ],
-        [
-            'ok' => (bool) $logoPath, 'optional' => true, 'section' => 'images', 'action' => 'Hochladen',
-            'title' => 'Banner (Logo)',
-            'text' => $logoPath ? 'Ein Banner ist hochgeladen.' : 'Optional. Ohne Banner wird das Symbol angezeigt.',
-        ],
-        [
-            'ok' => ! $maintenanceOn, 'section' => 'maintenance', 'action' => 'Öffnen',
-            'title' => 'Wartungsmodus',
-            'text' => $maintenanceOn
-                ? 'Aktiv. Normale Benutzer sehen nur die Wartungsseite.'
-                : 'Aus. Das System ist normal erreichbar.',
-        ],
-        [
-            'ok' => $retentionDays > 0, 'optional' => true, 'section' => 'audit', 'action' => 'Festlegen',
-            'title' => 'Aufbewahrung des Audit-Logs',
-            'text' => $retentionDays > 0
-                ? "Einträge werden nach {$retentionDays} Tagen gelöscht."
-                : 'Einträge werden unbegrenzt aufbewahrt. Eine Frist hält die Datenbank klein.',
-        ],
-    ];
-    $openChecks = collect($checks)->filter(fn ($c) => ! $c['ok'] && empty($c['optional']))->count();
     $accent = old('accent_color', $settings['accent_color'] ?: \App\Support\AccentPalette::DEFAULT);
     $storage = \Illuminate\Support\Facades\Storage::disk('public');
 @endphp
 
 @section('admin-content')
 <x-page-header
-    title="Systemeinstellungen"
-    description="Grunddaten, Erscheinungsbild und Anmeldung des Systems. Änderungen wirken sofort für alle Benutzer." />
+    title="Einstellungen"
+    description="Name, Aussehen, Sicherheit und E-Mail des Systems. Gespeicherte Änderungen gelten sofort für alle Benutzer." />
 
 <div
     x-data="{
@@ -99,6 +62,61 @@
             @if ($errorSections->isNotEmpty()) return @js($errorSections->first()); @endif
             try { return localStorage.getItem('idp_settings_tab') || 'overview'; } catch (e) { return 'overview'; }
         })(),
+        query: '',
+        index: null,
+        importNote: '',
+        sectionLabels: @js($sectionLabels),
+        buildIndex() {
+            if (this.index) return;
+            this.index = [...document.querySelectorAll('[data-tab] [data-label], [data-tab] [data-find]')].map(el => ({
+                el,
+                tab: el.closest('[data-tab]').dataset.tab,
+                label: el.dataset.label || el.dataset.find,
+                text: (el.textContent || '').replace(/\s+/g, ' ').toLowerCase(),
+            }));
+        },
+        get results() {
+            const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
+            if (! words.length) return [];
+            this.buildIndex();
+            return this.index.filter(i => words.every(w => i.text.includes(w) || i.label.toLowerCase().includes(w))).slice(0, 8);
+        },
+        go(item) {
+            this.tab = item.tab;
+            this.query = '';
+            this.$nextTick(() => {
+                item.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                item.el.classList.add('ring-2', 'ring-laravel-500', 'ring-offset-4', 'rounded-md');
+                setTimeout(() => item.el.classList.remove('ring-2', 'ring-laravel-500', 'ring-offset-4'), 1800);
+            });
+        },
+        setField(name, value) {
+            const el = this.$refs.form.querySelector('[name=\'' + name + '\']:not([type=hidden])');
+            if (! el) return false;
+            if (el.type === 'checkbox') el.checked = String(value) === '1';
+            else el.value = value;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        },
+        preset(values) {
+            Object.entries(values).forEach(([k, v]) => this.setField(k, v));
+        },
+        importFile(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (! file) return;
+            file.text().then(text => {
+                let data;
+                try { data = JSON.parse(text); } catch (e) { data = null; }
+                if (! data || data.format !== 'auth-settings' || typeof data.settings !== 'object') {
+                    this.importNote = 'Das ist keine Einstellungsdatei dieses Systems.';
+                    return;
+                }
+                const applied = Object.entries(data.settings).filter(([k, v]) => this.setField(k, v ?? '')).length;
+                this.importNote = applied + ' Einstellungen übernommen. Sie sind noch nicht gespeichert: Prüfe unten „Was wurde geändert?“ und klicke auf Speichern.';
+            });
+        },
         dirty: false,
         saving: false,
         showChanges: false,
@@ -174,11 +192,28 @@
              window.addEventListener('beforeunload', e => { if (dirty && ! saving) { e.preventDefault(); e.returnValue = ''; } })"
     x-cloak
 >
+    {{-- Einstellung suchen --}}
+    <div class="relative mb-5 max-w-md" @click.outside="query = ''" @keydown.escape="query = ''">
+        <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+        <input type="search" x-model="query" @focus="buildIndex()" placeholder="Einstellung suchen, z. B. Passwort, Logo, Zeitzone"
+               aria-label="Einstellung suchen"
+               class="block w-full rounded-md border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm text-gray-900 shadow-sm focus:border-laravel-500 focus:ring-laravel-500">
+        <ul x-show="query.trim() !== ''" x-cloak class="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-gray-200 bg-white shadow-lg">
+            <template x-for="r in results" :key="r.label + r.tab">
+                <li><button type="button" @click="go(r)" class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50">
+                    <span class="text-gray-900" x-text="r.label"></span>
+                    <span class="shrink-0 text-xs text-gray-500" x-text="sectionLabels[r.tab]"></span>
+                </button></li>
+            </template>
+            <li x-show="results.length === 0" class="px-3 py-2 text-sm text-gray-500">Nichts gefunden.</li>
+        </ul>
+    </div>
+
     {{-- Mobile: Abschnittswahl --}}
     <div class="mb-5 flex gap-2 overflow-x-auto pb-1 lg:hidden">
         @foreach ($sections as $s)
             <button type="button" @click="tab = '{{ $s['id'] }}'"
-                    :class="tab === '{{ $s['id'] }}' ? 'bg-laravel-600 text-white' : 'border border-gray-200 bg-white text-gray-600'"
+                    :class="tab === '{{ $s['id'] }}' ? 'bg-gray-900 text-white' : 'border border-gray-200 bg-white text-gray-600'"
                     class="relative shrink-0 rounded-full px-3 py-1.5 text-sm font-medium transition">{{ $s['label'] }}
                 @if ($errorSections->contains($s['id']))<span class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500"></span>@endif
             </button>
@@ -187,85 +222,100 @@
 
     <div class="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8">
         {{-- Desktop: Abschnittsnavigation --}}
-        <nav class="hidden lg:block">
-            <div class="space-y-1">
+        <nav class="hidden lg:block" aria-label="Einstellungen">
+            <ul class="sticky top-20 space-y-0.5">
                 @foreach ($sections as $s)
-                    <button type="button" @click="tab = '{{ $s['id'] }}'"
-                            :class="tab === '{{ $s['id'] }}' ? 'bg-laravel-50 text-laravel-700' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'"
-                            class="flex w-full items-start gap-2.5 rounded-md px-3 py-2 text-left transition">
-                        <x-icon name="{{ $s['icon'] }}" class="mt-0.5 h-4 w-4 shrink-0" />
-                        <span class="min-w-0 flex-1">
-                            <span class="flex items-center gap-1.5 text-sm font-medium">
+                    <li>
+                        <button type="button" @click="tab = '{{ $s['id'] }}'"
+                                :class="tab === '{{ $s['id'] }}' ? 'bg-white text-gray-900 ring-1 ring-gray-200' : 'text-gray-600 hover:text-gray-900'"
+                                class="block w-full rounded-md px-3 py-2 text-left transition">
+                            <span class="flex items-center gap-2 text-sm font-medium">
                                 {{ $s['label'] }}
                                 @if ($errorSections->contains($s['id']))
                                     <span class="h-2 w-2 rounded-full bg-red-500" title="Eingabefehler"></span>
-                                @elseif ($s['id'] === 'overview' && $openChecks > 0)
-                                    <span class="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-700">{{ $openChecks }}</span>
+                                @endif
+                                @if (! empty($sectionStatus[$s['id']]))
+                                    <x-badge :color="$sectionStatus[$s['id']][1]">{{ $sectionStatus[$s['id']][0] }}</x-badge>
                                 @endif
                             </span>
-                            <span class="block text-xs font-normal leading-snug text-gray-500">{{ $s['desc'] }}</span>
-                            @if (! empty($sectionStatus[$s['id']]))
-                                <x-badge :color="$sectionStatus[$s['id']][1]" class="mt-1 !px-2 !py-0 !text-[10px]">{{ $sectionStatus[$s['id']][0] }}</x-badge>
-                            @endif
-                        </span>
-                    </button>
+                            <span class="mt-0.5 block text-xs font-normal leading-snug text-gray-500">{{ $s['desc'] }}</span>
+                        </button>
+                    </li>
                 @endforeach
-            </div>
+            </ul>
         </nav>
-
         <div class="min-w-0 space-y-6">
             <form method="POST" action="{{ route('admin.settings.update') }}" class="space-y-6"
                   x-ref="form" @input="updateChanges()" @change="updateChanges()" @click="$nextTick(() => updateChanges())" @submit="saving = true">
                 @csrf
                 @method('PUT')
 
-                {{-- ===== Übersicht ===== --}}
-                <div x-show="tab === 'overview'" class="space-y-6">
-                    <x-card title="Zustand des Systems"
-                            description="Hier sieht man auf einen Blick, was bereits eingerichtet ist und was noch zu tun ist.">
+                {{-- ===== Überblick ===== --}}
+                <div x-show="tab === 'overview'" data-tab="overview" class="space-y-6">
+                    {{-- Sicherheits-Check --}}
+                    <x-card title="Sicherheits-Check" icon="shield-check"
+                            description="{{ $okCount }} von {{ count($checks) }} Punkten sind in Ordnung. Die Hinweise sind Empfehlungen, nichts davon ist ein Fehler.">
                         <ul class="divide-y divide-gray-100">
                             @foreach ($checks as $check)
-                                <li class="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
-                                    @if ($check['ok'])
-                                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700" title="In Ordnung">
-                                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.8 3.8 6.8-6.8a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
-                                        </span>
-                                    @elseif (! empty($check['optional']))
-                                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500" title="Optional">
-                                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z"/></svg>
-                                        </span>
-                                    @else
-                                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700" title="Zu erledigen">
-                                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8.6 3.2a1.6 1.6 0 0 1 2.8 0l6 10.5A1.6 1.6 0 0 1 16 16H4a1.6 1.6 0 0 1-1.4-2.3l6-10.5ZM10 7a1 1 0 0 0-1 1v3a1 1 0 1 0 2 0V8a1 1 0 0 0-1-1Zm0 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>
-                                        </span>
-                                    @endif
+                                <li class="flex flex-wrap items-start gap-3 py-3 first:pt-0 last:pb-0">
+                                    <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full {{ ['ok' => 'bg-emerald-100 text-emerald-700', 'hint' => 'bg-gray-100 text-gray-500', 'warn' => 'bg-amber-100 text-amber-700'][$check['status']] }}">
+                                        <x-icon :name="$check['status'] === 'ok' ? 'check' : 'warning'" class="h-3 w-3" />
+                                    </span>
                                     <div class="min-w-0 flex-1">
-                                        <p class="text-sm font-medium text-gray-900">
-                                            {{ $check['title'] }}
-                                            @if (! $check['ok'] && ! empty($check['optional']))
-                                                <span class="ml-1 text-xs font-normal text-gray-400">optional</span>
-                                            @endif
-                                        </p>
-                                        <p class="mt-0.5 text-sm text-gray-500">{{ $check['text'] }}</p>
+                                        <p class="text-sm font-medium text-gray-900">{{ $check['title'] }}</p>
+                                        <p class="text-xs text-gray-500">{{ $check['text'] }}</p>
                                     </div>
-                                    <x-button type="button" variant="secondary" size="sm" @click="tab = '{{ $check['section'] }}'; window.scrollTo({ top: 0, behavior: 'smooth' })">
-                                        {{ $check['ok'] ? 'Öffnen' : $check['action'] }}
-                                    </x-button>
+                                    @if ($check['status'] !== 'ok')
+                                        @if (! empty($check['url']))
+                                            <a href="{{ $check['url'] }}" class="text-sm font-medium text-laravel-600 hover:text-laravel-700">{{ $check['action'] }}</a>
+                                        @else
+                                            <button type="button" @click="tab = '{{ $check['section'] }}'" class="text-sm font-medium text-laravel-600 hover:text-laravel-700">{{ $check['action'] }}</button>
+                                        @endif
+                                    @endif
                                 </li>
                             @endforeach
                         </ul>
                     </x-card>
 
-                    <x-card title="So funktionieren die Einstellungen">
-                        <ul class="space-y-2 text-sm text-gray-600">
-                            <li><strong class="font-medium text-gray-900">Speichern:</strong> Änderungen in den Abschnitten Allgemein, Erscheinungsbild, Anmeldung, Sicherheit, E-Mail, Protokoll und Wartung werden erst mit „Speichern“ übernommen. Unten erscheint ein Hinweis, solange etwas ungespeichert ist.</li>
-                            <li><strong class="font-medium text-gray-900">Bilder:</strong> Banner, Favicon und Login-Hintergrund werden sofort beim Hochladen gespeichert.</li>
-                            <li><strong class="font-medium text-gray-900">Wirkung:</strong> Alles gilt sofort für alle Benutzer. Rot markierte Abschnitte in der Navigation enthalten Eingabefehler.</li>
-                        </ul>
+                    {{-- Zuletzt geändert --}}
+                    <x-card title="Zuletzt geändert" description="Wer hat wann an den Einstellungen gedreht.">
+                        @if ($recent->isEmpty())
+                            <p class="text-sm text-gray-500">Seit der Einrichtung wurde nichts geändert.</p>
+                        @else
+                            <ul class="divide-y divide-gray-100 text-sm">
+                                @foreach ($recent as $entry)
+                                    <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0">
+                                        <span class="min-w-0">
+                                            <span class="font-medium text-gray-900">{{ $entry['user'] }}</span>
+                                            <span class="text-gray-500">{{ $entry['what'] }}</span>
+                                        </span>
+                                        <span class="shrink-0 text-xs text-gray-400" title="{{ $entry['at']->format('d.m.Y H:i') }}">{{ $entry['at']->diffForHumans() }}</span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                        <a href="{{ route('admin.audit-log.index', ['event' => 'admin.settings_updated']) }}" class="mt-3 inline-block text-sm font-medium text-laravel-600 hover:text-laravel-700">Alle Änderungen im Audit-Log</a>
+                    </x-card>
+
+                    {{-- Sichern und übertragen --}}
+                    <x-card title="Einstellungen sichern und übertragen"
+                            description="Nützlich, um ein Testsystem und das Hauptsystem gleich einzustellen. Enthalten sind Allgemeines, Aussehen und Sicherheit. Nicht enthalten: Bilder, E-Mail-Zugang, Basis-URL und Wartungsmodus.">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <x-button tag="a" href="{{ route('admin.settings.export') }}" variant="secondary" size="sm">
+                                <x-icon name="download" class="h-4 w-4" />Als Datei herunterladen
+                            </x-button>
+                            <label class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                                Datei laden …
+                                <input type="file" accept="application/json,.json" class="sr-only" @change="importFile($event)">
+                            </label>
+                        </div>
+                        <p x-show="importNote" x-cloak class="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" x-text="importNote"></p>
+                        <p class="mt-3 text-xs text-gray-500">Beim Laden wird nichts gespeichert. Die Werte landen nur im Formular, und du siehst unten, was sich ändern würde.</p>
                     </x-card>
                 </div>
+
                 {{-- ===== Allgemein ===== --}}
-                <div x-show="tab === 'general'">
+                <div x-show="tab === 'general'" data-tab="general">
                     <x-card title="Allgemein" description="Name, Adresse und grundlegendes Verhalten.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Systemname" hint="Erscheint im Kopfbereich, im Browser-Tab und auf der Anmeldeseite.">
@@ -308,8 +358,16 @@
                 </div>
 
                 {{-- ===== Erscheinungsbild ===== --}}
-                <div x-show="tab === 'appearance'" class="space-y-6">
-                    <x-card title="Vorschau" description="So wirken die Einstellungen auf Kopfbereich und Anmeldeseite. Ein hochgeladenes Banner ersetzt das Symbol.">
+                <div x-show="tab === 'appearance'" data-tab="appearance" class="space-y-6">
+                    <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Springen zu">
+                        <span class="text-gray-400">Springen zu:</span>
+                        <a href="#a-vorschau" class="text-laravel-600 hover:text-laravel-700">Vorschau</a>
+                        <a href="#a-marke" class="text-laravel-600 hover:text-laravel-700">Farbe &amp; Symbol</a>
+                        <a href="#a-login" class="text-laravel-600 hover:text-laravel-700">Anmeldeseite</a>
+                        <a href="#a-erweitert" class="text-laravel-600 hover:text-laravel-700">Erweitert</a>
+                        <a href="#bilder" class="text-laravel-600 hover:text-laravel-700">Bilder</a>
+                    </nav>
+                    <x-card id="a-vorschau" title="Vorschau" description="So wirken die Einstellungen auf Kopfbereich und Anmeldeseite. Ein hochgeladenes Banner ersetzt das Symbol.">
                         <div class="overflow-hidden rounded-lg border border-gray-200">
                             {{-- Kopfbereich --}}
                             <div class="flex items-center gap-2 border-b border-gray-200 bg-white px-3 py-2.5">
@@ -323,8 +381,7 @@
                                     </span>
                                 </template>
                                 <span class="truncate text-sm font-semibold text-gray-800" x-show="headerPreview" x-text="headerPreview"></span>
-                                <span class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium text-white" :style="`background:${accent}`">Administration</span>
-                            </div>
+                                                            </div>
                             {{-- Anmeldeseite --}}
                             <div class="flex flex-col items-center gap-2 bg-gray-50 px-3 py-6">
                                 <template x-if="hasLogo">
@@ -346,22 +403,7 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Banner-Größe" description="Skaliert ein hochgeladenes Banner (auch SVG). Die Breite folgt dem Seitenverhältnis. Leer lassen für die Standardgröße.">
-                        <div class="divide-y divide-gray-100">
-                            <x-setting-row label="Höhe im Kopfbereich" hint="In Pixeln, 16 bis 96. Standard: 32.">
-                                <x-input type="number" name="logo_height_header" min="16" max="96" step="1" x-model="logoHeaderH"
-                                         value="{{ old('logo_height_header', $settings['logo_height_header']) }}" placeholder="32" class="!w-28" />
-                                @error('logo_height_header')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                            </x-setting-row>
-                            <x-setting-row label="Höhe auf der Anmeldeseite" hint="In Pixeln, 24 bis 240. Standard: bis zu 56.">
-                                <x-input type="number" name="logo_height_login" min="24" max="240" step="1" x-model="logoLoginH"
-                                         value="{{ old('logo_height_login', $settings['logo_height_login']) }}" placeholder="56" class="!w-28" />
-                                @error('logo_height_login')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                            </x-setting-row>
-                        </div>
-                    </x-card>
-
-                    <x-card title="Farbe & Symbol">
+                    <x-card id="a-marke" title="Farbe & Symbol">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Akzentfarbe" hint="Wird systemweit für Schaltflächen, Links und Hervorhebungen verwendet.">
                                 <div class="flex flex-wrap items-center gap-3">
@@ -394,27 +436,6 @@
                                 </div>
                             </x-setting-row>
 
-                            <x-setting-row label="Titel auf der Anmeldeseite" hint="Der Text unter dem Symbol über dem Anmeldeformular.">
-                                <div class="space-y-2">
-                                    <x-select name="login_title_mode" x-model="loginMode" class="!w-64">
-                                        <option value="default">Systemnamen anzeigen</option>
-                                        <option value="hidden">Ausblenden</option>
-                                        <option value="custom">Eigener Text</option>
-                                    </x-select>
-                                    <x-input type="text" name="login_title_text" maxlength="255" x-model="loginText"
-                                             x-show="loginMode === 'custom'"
-                                             value="{{ old('login_title_text', $settings['login_title_text']) }}"
-                                             placeholder="z. B. Willkommen" class="!w-64" />
-                                </div>
-                            </x-setting-row>
-
-                            <x-setting-row label="Layout der Anmeldeseite" hint="„Geteilt&quot; zeigt links eine große Fläche mit Marke und Hintergrundbild, rechts das Formular. Ohne Hintergrundbild wird dort ein Farbverlauf in der Akzentfarbe angezeigt.">
-                                <x-select name="login_layout" class="!w-64">
-                                    <option value="centered" @selected(old('login_layout', $settings['login_layout'] ?: 'centered') === 'centered')>Zentriert (Standard)</option>
-                                    <option value="split" @selected(old('login_layout', $settings['login_layout'] ?: 'centered') === 'split')>Geteilt</option>
-                                </x-select>
-                            </x-setting-row>
-
                             <x-setting-row label="Titel im Kopfbereich" hint="Der Text neben dem Symbol in der Administration und im Portal.">
                                 <div class="space-y-2">
                                     <x-select name="header_title_mode" x-model="headerMode" class="!w-64">
@@ -433,9 +454,30 @@
 
                     @php($bgCount = count($loginBackgroundPaths))
                     @php($cssScope = old('custom_css_scope', $settings['custom_css_scope'] ?: 'login'))
-                    <x-card title="Hintergrund der Anmeldeseite"
-                            description="Die Bilder selbst lädst du unter „Bilder“ hoch. Mit mehreren Bildern kann der Hintergrund wechseln.">
+                    <x-card id="a-login" title="Anmeldeseite"
+                            description="Titel, Layout und Hintergrund. Die Bilder selbst lädst du weiter unten unter „Bilder“ hoch.">
                         <div class="divide-y divide-gray-100">
+                            <x-setting-row label="Titel" hint="Der Text unter dem Symbol über dem Anmeldeformular.">
+                                <div class="space-y-2">
+                                    <x-select name="login_title_mode" x-model="loginMode" class="!w-64">
+                                        <option value="default">Systemnamen anzeigen</option>
+                                        <option value="hidden">Ausblenden</option>
+                                        <option value="custom">Eigener Text</option>
+                                    </x-select>
+                                    <x-input type="text" name="login_title_text" maxlength="255" x-model="loginText"
+                                             x-show="loginMode === 'custom'"
+                                             value="{{ old('login_title_text', $settings['login_title_text']) }}"
+                                             placeholder="z. B. Willkommen" class="!w-64" />
+                                </div>
+                            </x-setting-row>
+
+                            <x-setting-row label="Layout" hint="„Geteilt“ zeigt links eine große Fläche mit Marke und Hintergrundbild, rechts das Formular. Ohne Hintergrundbild wird dort ein Farbverlauf in der Akzentfarbe angezeigt.">
+                                <x-select name="login_layout" class="!w-64">
+                                    <option value="centered" @selected(old('login_layout', $settings['login_layout'] ?: 'centered') === 'centered')>Zentriert (Standard)</option>
+                                    <option value="split" @selected(old('login_layout', $settings['login_layout'] ?: 'centered') === 'split')>Geteilt</option>
+                                </x-select>
+                            </x-setting-row>
+
                             <x-setting-row label="Welches Bild wird gezeigt?"
                                            hint="Bei nur einem hinterlegten Bild ist die Auswahl egal.">
                                 <div class="space-y-2">
@@ -453,7 +495,7 @@
                                         @else
                                             {{ $bgCount }} Bilder hinterlegt.
                                         @endif
-                                        <button type="button" class="text-laravel-600 hover:text-laravel-700" @click="tab = 'images'">Bilder verwalten</button>
+                                        <a href="#bilder" class="text-laravel-600 hover:text-laravel-700">Bilder verwalten</a>
                                     </p>
                                 </div>
                             </x-setting-row>
@@ -478,7 +520,22 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Eigenes CSS"
+                    <x-card id="a-erweitert" data-find="Banner-Größe" title="Banner-Größe" description="Skaliert ein hochgeladenes Banner (auch SVG). Die Breite folgt dem Seitenverhältnis. Leer lassen für die Standardgröße.">
+                        <div class="divide-y divide-gray-100">
+                            <x-setting-row label="Höhe im Kopfbereich" hint="In Pixeln, 16 bis 96. Standard: 32.">
+                                <x-input type="number" name="logo_height_header" min="16" max="96" step="1" x-model="logoHeaderH"
+                                         value="{{ old('logo_height_header', $settings['logo_height_header']) }}" placeholder="32" class="!w-28" />
+                                @error('logo_height_header')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            </x-setting-row>
+                            <x-setting-row label="Höhe auf der Anmeldeseite" hint="In Pixeln, 24 bis 240. Standard: bis zu 56.">
+                                <x-input type="number" name="logo_height_login" min="24" max="240" step="1" x-model="logoLoginH"
+                                         value="{{ old('logo_height_login', $settings['logo_height_login']) }}" placeholder="56" class="!w-28" />
+                                @error('logo_height_login')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            </x-setting-row>
+                        </div>
+                    </x-card>
+
+                    <x-card data-find="Eigenes CSS" title="Eigenes CSS"
                             description="Für Anpassungen, die es nicht als Einstellung gibt. Wird nach den eingebauten Stilen geladen und überschreibt sie.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Gilt für" hint="Auf „Überall“ wirkt das CSS auch in der Administration. Ein fehlerhafter Stil kann sie dann unbedienbar machen.">
@@ -502,29 +559,33 @@
                     </x-card>
                 </div>
 
-                {{-- ===== Anmeldung ===== --}}
-                <div x-show="tab === 'login'">
-                    <x-card title="Windows-Anmeldung (Single Sign-On)"
-                            description="Betrifft nur Verzeichnis-Konten. Lokale Konten melden sich immer über die Anmeldeseite an.">
-                        <label class="flex cursor-pointer items-start gap-3">
-                            <input type="hidden" name="windows_sso_enabled" value="0">
-                            <x-checkbox name="windows_sso_enabled" value="1" class="mt-0.5"
-                                        :checked="old('windows_sso_enabled', $settings['windows_sso_enabled'] ?? '1') !== '0'" />
-                            <span>
-                                <span class="text-sm font-medium text-gray-900">Automatische Windows-Anmeldung aktiv</span>
-                                <span class="mt-1 block text-xs leading-relaxed text-gray-500">
-                                    Ist sie aktiv, werden Benutzer automatisch über ihr Windows-Konto angemeldet, sobald der
-                                    Webserver die Identität liefert. Ist sie aus, erscheint für alle die normale Anmeldeseite,
-                                    auch wenn der Webserver Windows-Authentifizierung macht.
-                                </span>
-                            </span>
-                        </label>
-                    </x-card>
-                </div>
-
                 {{-- ===== Sicherheit ===== --}}
-                <div x-show="tab === 'security'" class="space-y-6">
-                    <x-card title="Passwort-Richtlinie"
+                <div x-show="tab === 'security'" data-tab="security" class="space-y-6">
+                    {{-- Vorlagen --}}
+                    <div class="rounded-lg border border-gray-200 bg-white p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-semibold text-gray-900">Schnell einstellen</h3>
+                                <p class="mt-0.5 text-sm text-gray-500">Setzt Passwort-Regeln und Sperre auf passende Werte. Du kannst danach alles einzeln anpassen und musst zum Übernehmen speichern.</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                        @click="preset({ password_min_length: 10, password_require_mixed_case: 0, password_require_number: 1, password_require_symbol: 0, password_check_pwned: 0, login_max_attempts: 5, login_lockout_minutes: 1 })">
+                                    Einfach
+                                </button>
+                                <button type="button" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                        @click="preset({ password_min_length: 12, password_require_mixed_case: 1, password_require_number: 1, password_require_symbol: 0, password_check_pwned: 1, login_max_attempts: 5, login_lockout_minutes: 10 })">
+                                    Empfohlen
+                                </button>
+                                <button type="button" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                        @click="preset({ password_min_length: 14, password_require_mixed_case: 1, password_require_number: 1, password_require_symbol: 1, password_check_pwned: 1, login_max_attempts: 5, login_lockout_minutes: 30 })">
+                                    Streng
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <x-card data-find="Passwort-Richtlinie" title="Passwort-Richtlinie"
                             description="Gilt für lokale Konten: beim Anlegen, beim Zurücksetzen durch einen Administrator und bei der Einrichtung. Verzeichnis-Konten sind nicht betroffen.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Mindestlänge">
@@ -564,7 +625,7 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Anmelde-Sperre"
+                    <x-card data-find="Anmelde-Sperre" title="Anmelde-Sperre"
                             description="Schützt die Anmeldeseite gegen automatisiertes Durchprobieren. Zählt pro Benutzername und IP-Adresse.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Fehlversuche bis zur Sperre">
@@ -581,7 +642,7 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Zwei-Faktor: vertraute Geräte und Geräte-Meldung"
+                    <x-card data-find="Zwei-Faktor, vertraute Geräte" title="Zwei-Faktor: vertraute Geräte und Geräte-Meldung"
                             description="Steuert das Merken von Geräten auf der Zwei-Faktor-Seite und die einmalige E-Mail bei Anmeldung von einem neuen Gerät.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Vertrautes Gerät anbieten"
@@ -612,7 +673,7 @@
                         </div>
                     </x-card>
 
-                    <x-card title="Passkeys (WebAuthn / FIDO2)"
+                    <x-card data-find="Passkeys (WebAuthn / FIDO2)" title="Passkeys (WebAuthn / FIDO2)"
                             description="Passkeys richtet jeder Benutzer selbst unter Profil, Sicherheit ein – als zweiter Faktor und, wenn hier erlaubt, für die passwortlose Anmeldung.">
                         <div class="divide-y divide-gray-100">
                             <x-setting-row label="Passwortlose Anmeldung (lokale Konten)"
@@ -638,56 +699,169 @@
                 </div>
 
                 {{-- ===== E-Mail ===== --}}
-                <div x-show="tab === 'email'">
-                    <x-card title="E-Mail-Versand (SMTP)"
-                            description="Für Systemnachrichten wie Benachrichtigungen. Ohne Konfiguration versendet das System keine E-Mails.">
-                        <div class="space-y-4"
-                             x-data="{ on: {{ old('mail_enabled', $settings['mail_enabled'] ?? '0') === '1' ? 'true' : 'false' }} }">
+                <div x-show="tab === 'email'" data-tab="email" class="space-y-6">
+                    <x-card data-find="E-Mail-Versand (Server, Absender, Testnachricht)" title="E-Mail-Versand" description="Damit verschickt das System „Passwort vergessen“, Warnungen bei neuen Geräten und andere Benachrichtigungen.">
+                        <div class="space-y-6"
+                             x-data="{
+                                on: {{ old('mail_enabled', $settings['mail_enabled'] ?? '0') === '1' ? 'true' : 'false' }},
+                                host: @js(old('mail_host', $settings['mail_host'])),
+                                port: @js((string) old('mail_port', $settings['mail_port'] ?: '587')),
+                                enc: @js(old('mail_encryption', $settings['mail_encryption'] ?: 'starttls')),
+                                verify: {{ old('mail_verify_peer', $settings['mail_verify_peer'] ?? '1') === '0' ? 'false' : 'true' }},
+                                testing: false,
+                                result: null,
+                                presets: {
+                                    m365: { host: 'smtp.office365.com', port: '587', enc: 'starttls' },
+                                    gmail: { host: 'smtp.gmail.com', port: '587', enc: 'starttls' },
+                                    relay: { host: '', port: '25', enc: 'none' },
+                                },
+                                preset(key) { const p = this.presets[key]; this.host = p.host; this.port = p.port; this.enc = p.enc; },
+                                encChanged() {
+                                    if (this.enc === 'ssl' && this.port === '587') this.port = '465';
+                                    if (this.enc === 'starttls' && this.port === '465') this.port = '587';
+                                },
+                                async test() {
+                                    this.testing = true;
+                                    this.result = null;
+                                    try {
+                                        const body = new FormData(this.$el.closest('form'));
+                                        body.delete('_method');
+                                        const r = await fetch(@js(route('admin.settings.test-mail')), { method: 'POST', body, headers: { 'Accept': 'application/json' } });
+                                        if (r.status === 422) {
+                                            const j = await r.json();
+                                            this.result = { ok: false, message: Object.values(j.errors || {}).flat().join(' ') || 'Bitte die Angaben prüfen.' };
+                                        } else if (r.ok) {
+                                            this.result = await r.json();
+                                        } else {
+                                            this.result = { ok: false, message: 'Die Prüfung konnte nicht ausgeführt werden (Fehler ' + r.status + ').' };
+                                        }
+                                    } catch (e) {
+                                        this.result = { ok: false, message: 'Die Prüfung ist nicht erreichbar. Bitte Seite neu laden.' };
+                                    } finally {
+                                        this.testing = false;
+                                    }
+                                },
+                             }">
                             <label class="flex cursor-pointer items-start gap-3">
                                 <input type="hidden" name="mail_enabled" value="0">
                                 <x-checkbox name="mail_enabled" value="1" class="mt-0.5" x-model="on" />
-                                <span class="text-sm font-medium text-gray-900">E-Mail-Versand aktiv</span>
+                                <span>
+                                    <span class="text-sm font-medium text-gray-900">E-Mail-Versand einschalten</span>
+                                    <span class="block text-xs text-gray-500">Ohne diesen Schalter verschickt das System keine E-Mails.</span>
+                                </span>
                             </label>
 
-                            <div class="divide-y divide-gray-100" x-show="on" x-cloak>
-                                <x-setting-row label="SMTP-Server" hint="Hostname des Postausgangsservers, z. B. <code>smtp.firma.de</code>.">
-                                    <x-input type="text" name="mail_host" value="{{ old('mail_host', $settings['mail_host']) }}" placeholder="smtp.firma.de" />
-                                </x-setting-row>
-                                <x-setting-row label="Port">
-                                    <x-input type="number" name="mail_port" min="1" max="65535"
-                                             value="{{ old('mail_port', $settings['mail_port'] ?: '587') }}" class="!w-28" />
-                                </x-setting-row>
-                                <x-setting-row label="Verschlüsselung">
-                                    @php($enc = old('mail_encryption', $settings['mail_encryption'] ?: 'starttls'))
-                                    <x-select name="mail_encryption" class="!w-48">
-                                        <option value="starttls" @selected($enc === 'starttls')>STARTTLS (Port 587)</option>
-                                        <option value="ssl" @selected($enc === 'ssl')>SSL/TLS (Port 465)</option>
-                                        <option value="none" @selected($enc === 'none')>Keine</option>
-                                    </x-select>
-                                </x-setting-row>
-                                <x-setting-row label="Benutzername" hint="Meist die vollständige Absenderadresse. Leer lassen, wenn der Server keine Anmeldung verlangt.">
-                                    <x-input type="text" name="mail_username" autocomplete="off"
-                                             value="{{ old('mail_username', $settings['mail_username']) }}" />
-                                </x-setting-row>
-                                <x-setting-row label="Passwort">
-                                    <x-input type="password" name="mail_password" autocomplete="new-password"
-                                             placeholder="{{ $hasMailPassword ? '•••••••• (unverändert lassen)' : '' }}" />
-                                </x-setting-row>
-                                <x-setting-row label="Absenderadresse" hint="Erscheint als Absender in versendeten E-Mails.">
-                                    <x-input type="email" name="mail_from_address"
-                                             value="{{ old('mail_from_address', $settings['mail_from_address']) }}" placeholder="no-reply@firma.de" />
-                                </x-setting-row>
-                                <x-setting-row label="Absendername">
-                                    <x-input type="text" name="mail_from_name"
-                                             value="{{ old('mail_from_name', $settings['mail_from_name']) }}" placeholder="{{ $settings['system_name'] }}" />
-                                </x-setting-row>
+                            <div x-show="on" x-cloak class="space-y-6">
+                                {{-- Server --}}
+                                <section class="space-y-4 border-t border-gray-100 pt-6">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <h4 class="text-sm font-semibold text-gray-900">Server</h4>
+                                        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                            <span class="text-gray-500">Voreinstellung:</span>
+                                            <button type="button" @click="preset('m365')" class="rounded-full border border-gray-200 px-2.5 py-0.5 font-medium text-gray-600 hover:border-gray-300">Microsoft 365</button>
+                                            <button type="button" @click="preset('gmail')" class="rounded-full border border-gray-200 px-2.5 py-0.5 font-medium text-gray-600 hover:border-gray-300">Gmail</button>
+                                            <button type="button" @click="preset('relay')" class="rounded-full border border-gray-200 px-2.5 py-0.5 font-medium text-gray-600 hover:border-gray-300">Interner Relay</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid gap-4 sm:grid-cols-6">
+                                        <div class="sm:col-span-3">
+                                            <x-input-label>Server <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                                            <x-input type="text" name="mail_host" x-model="host" placeholder="smtp.firma.de" />
+                                            <p class="mt-1 text-xs text-gray-500">Name oder IP-Adresse des Postausgangsservers.</p>
+                                        </div>
+                                        <div class="sm:col-span-1">
+                                            <x-input-label>Port</x-input-label>
+                                            <x-input type="number" name="mail_port" min="1" max="65535" x-model="port" />
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <x-input-label>Verschlüsselung</x-input-label>
+                                            <x-select name="mail_encryption" x-model="enc" @change="encChanged()">
+                                                <option value="starttls">STARTTLS (Port 587)</option>
+                                                <option value="ssl">SSL/TLS (Port 465)</option>
+                                                <option value="none">Keine (Port 25)</option>
+                                            </x-select>
+                                        </div>
+                                    </div>
+
+                                    <label class="flex items-start gap-3">
+                                        <input type="hidden" name="mail_verify_peer" :value="verify ? '1' : '0'">
+                                        <input type="checkbox" x-model="verify" class="mt-0.5 h-4 w-4 cursor-pointer rounded border-gray-300 text-laravel-600 shadow-sm focus:ring-2 focus:ring-laravel-500 focus:ring-offset-0">
+                                        <span>
+                                            <span class="text-sm font-medium text-gray-900">Zertifikat des Servers prüfen</span>
+                                            <span class="block text-xs text-gray-500">Empfohlen. Nur bei einem internen Server mit selbst ausgestelltem Zertifikat ausschalten.
+                                                <span x-show="enc === 'none'" x-cloak>Auch bei „Keine“ verschlüsselt das System, sobald der Server STARTTLS anbietet. Dafür gilt diese Einstellung ebenfalls.</span></span>
+                                            <span class="mt-1 block text-xs font-medium text-amber-700" x-show="! verify" x-cloak>Ausgeschaltet: Die Verbindung ist zwar verschlüsselt, aber nicht gegen Abhören durch Dritte im Netz abgesichert.</span>
+                                        </span>
+                                    </label>
+                                </section>
+
+                                {{-- Anmeldung --}}
+                                <section class="space-y-4 border-t border-gray-100 pt-6">
+                                    <div>
+                                        <h4 class="text-sm font-semibold text-gray-900">Anmeldung am Server <span class="ml-1 text-xs font-normal text-gray-400">oft nötig, bei internen Servern meist nicht</span></h4>
+                                    </div>
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <div>
+                                            <x-input-label>Benutzername</x-input-label>
+                                            <x-input type="text" name="mail_username" autocomplete="off" value="{{ old('mail_username', $settings['mail_username']) }}" placeholder="meist die Absenderadresse" />
+                                        </div>
+                                        <div>
+                                            <x-input-label>Passwort <span class="ml-1 text-xs font-normal text-gray-400">{{ $hasMailPassword ? 'leer = unverändert' : '' }}</span></x-input-label>
+                                            <x-input type="password" name="mail_password" autocomplete="new-password" placeholder="{{ $hasMailPassword ? '•••••••• (gespeichert)' : '' }}" />
+                                        </div>
+                                    </div>
+                                </section>
+
+                                {{-- Absender --}}
+                                <section class="space-y-4 border-t border-gray-100 pt-6">
+                                    <h4 class="text-sm font-semibold text-gray-900">Absender</h4>
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <div>
+                                            <x-input-label>Absenderadresse <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                                            <x-input type="email" name="mail_from_address" value="{{ old('mail_from_address', $settings['mail_from_address']) }}" placeholder="no-reply@firma.de" />
+                                            <p class="mt-1 text-xs text-gray-500">Muss vom Server als Absender erlaubt sein.</p>
+                                        </div>
+                                        <div>
+                                            <x-input-label>Absendername</x-input-label>
+                                            <x-input type="text" name="mail_from_name" value="{{ old('mail_from_name', $settings['mail_from_name']) }}" placeholder="{{ $settings['system_name'] }}" />
+                                        </div>
+                                    </div>
+                                </section>
+
+                                {{-- Ausprobieren --}}
+                                <section class="border-t border-gray-100 pt-6">
+                                    <h4 class="text-sm font-semibold text-gray-900">Ausprobieren</h4>
+                                    <p class="mt-1 text-xs text-gray-500">Schickt eine Testnachricht mit den Angaben von oben. Du musst vorher nicht speichern.</p>
+                                    <div class="mt-3 flex flex-wrap items-end gap-3">
+                                        <div class="min-w-[16rem] flex-1">
+                                            <x-input-label>Empfänger</x-input-label>
+                                            <x-input type="email" name="test_email" value="{{ old('test_email', auth()->user()->email) }}" placeholder="du@firma.de" />
+                                        </div>
+                                        <x-button type="button" variant="secondary" @click="test()" x-bind:disabled="testing || host.trim() === ''">
+                                            <x-icon name="mail" class="h-4 w-4" />
+                                            <span x-show="! testing">Testnachricht senden</span>
+                                            <span x-show="testing" x-cloak>Sende …</span>
+                                        </x-button>
+                                    </div>
+                                    <div x-show="result" x-cloak class="mt-3 rounded-md border px-3 py-2 text-sm" role="status"
+                                         :class="result && result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'">
+                                        <p><span class="font-medium" x-text="result && result.ok ? 'Das hat geklappt. ' : 'Das hat nicht geklappt. '"></span><span x-text="result ? result.message : ''"></span></p>
+                                        <p class="mt-1 font-medium" x-show="result && result.hint" x-text="result ? result.hint : ''"></p>
+                                        <button type="button" x-show="result && ! result.ok && verify && /certificate verify failed/i.test(result.message || '')" x-cloak
+                                                @click="verify = false; $nextTick(() => test())"
+                                                class="mt-2 rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-50">
+                                            Zertifikat nicht prüfen und noch einmal senden
+                                        </button>
+                                    </div>
+                                </section>
                             </div>
                         </div>
                     </x-card>
                 </div>
 
                 {{-- ===== Protokoll ===== --}}
-                <div x-show="tab === 'audit'" class="space-y-6">
+                <div x-show="tab === 'audit'" data-tab="audit" class="space-y-6">
                     <x-card title="Aufbewahrung"
                             description="Ältere Audit-Log-Einträge werden nachts automatisch gelöscht. Die vollständige Historie lässt sich vorher über den Export auf der Audit-Log-Seite sichern.">
                         <x-setting-row label="Aufbewahrungsfrist" hint="Anzahl Tage, die ein Eintrag behalten wird. 0 = unbegrenzt aufbewahren.">
@@ -699,7 +873,7 @@
                         </x-setting-row>
                     </x-card>
 
-                    <x-card title="Weiterleitung an Syslog / SIEM"
+                    <x-card data-find="Weiterleitung an Syslog / SIEM" title="Weiterleitung an Syslog / SIEM"
                             description="Sendet jedes Audit-Ereignis zusätzlich als JSON-Zeile per Syslog an einen externen Empfänger (z. B. Graylog, Splunk, Wazuh, rsyslog). Die lokale Speicherung bleibt unverändert.">
                         <div class="space-y-4"
                              x-data="{ on: {{ old('audit_forward_enabled', $settings['audit_forward_enabled'] ?? '0') === '1' ? 'true' : 'false' }} }">
@@ -732,8 +906,8 @@
                 </div>
 
                 {{-- ===== Wartung ===== --}}
-                <div x-show="tab === 'maintenance'">
-                    <x-card title="Wartungsmodus (gesamtes System)"
+                <div x-show="tab === 'maintenance'" data-tab="maintenance">
+                    <x-card data-find="Wartungsmodus" title="Wartungsmodus (gesamtes System)"
                             description="Ist er aktiv, sieht jeder eine Wartungsseite. Lokale Administratoren und die unten freigegebenen Benutzer kommen weiterhin rein, die Anmeldeseite bleibt für alle erreichbar.">
                         <div class="space-y-4">
                             <label class="flex cursor-pointer items-start gap-3">
@@ -758,9 +932,8 @@
                     </x-card>
                 </div>
 
-                {{-- Speicherleiste (nicht bei "Übersicht" und "Bilder") --}}
-                <div x-show="tab !== 'images' && tab !== 'overview'"
-                     class="sticky bottom-0 z-10 -mx-4 sm:mx-0">
+                {{-- Speicherleiste --}}
+                <div class="sticky bottom-0 z-10 -mx-4 sm:mx-0">
                     {{-- Was wurde verändert? --}}
                     <div x-show="dirty && showChanges" x-cloak x-transition
                          class="mb-2 max-h-64 overflow-y-auto border border-gray-200 bg-white px-4 py-3 shadow-lg sm:rounded-lg">
@@ -794,29 +967,13 @@
                 </div>
             </form>
 
-            {{-- ===== E-Mail: Testnachricht (eigenes Formular) ===== --}}
-            <div x-show="tab === 'email'">
-                <x-card title="Testnachricht" description="Prüft die oben gespeicherten Zugangsdaten. Vorher speichern.">
-                    <form method="POST" action="{{ route('admin.settings.test-mail') }}" class="flex flex-wrap items-end gap-3">
-                        @csrf
-                        <div class="min-w-[16rem] flex-1">
-                            <x-input-label value="Empfänger" />
-                            <x-input type="email" name="test_email" required
-                                     value="{{ old('test_email', auth()->user()->email) }}" placeholder="du@firma.de" />
-                        </div>
-                        <x-button type="submit" variant="secondary" :disabled="! $mailConfigured">
-                            <x-icon name="mail" class="h-4 w-4" />Testnachricht senden
-                        </x-button>
-                    </form>
-                    @unless ($mailConfigured)
-                        <p class="mt-2 text-xs text-amber-600">SMTP ist noch nicht aktiv gespeichert.</p>
-                    @endunless
-                </x-card>
-            </div>
-
             {{-- ===== Bilder (eigene Formulare, außerhalb des Einstellungsformulars) ===== --}}
-            <div x-show="tab === 'images'" class="space-y-6">
-                <x-card title="Banner (Logo)"
+            <div x-show="tab === 'appearance'" data-tab="appearance" id="bilder" class="space-y-6">
+                <div>
+                    <h2 class="text-sm font-semibold text-gray-900">Bilder</h2>
+                    <p class="mt-1 text-sm text-gray-500">Banner, Favicon und Hintergründe werden sofort beim Hochladen gespeichert, ohne dass du oben auf „Speichern“ klicken musst.</p>
+                </div>
+                <x-card data-find="Banner (Logo) hochladen" title="Banner (Logo)"
                         description="Ersetzt das Symbol im Kopfbereich und auf der Anmeldeseite. Am besten ein PNG oder SVG mit durchsichtigem Hintergrund.">
                     @if ($logoPath)
                         <div class="mb-4 flex items-center gap-4">
@@ -836,7 +993,7 @@
                     </form>
                 </x-card>
 
-                <x-card title="Favicon" description="Das kleine Symbol im Browser-Tab.">
+                <x-card data-find="Favicon hochladen" title="Favicon" description="Das kleine Symbol im Browser-Tab.">
                     @if ($faviconPath)
                         <div class="mb-4 flex items-center gap-4">
                             <img src="{{ $storage->url($faviconPath) }}" alt="Aktuelles Favicon" class="h-8 w-8 rounded-md border border-gray-200 object-contain p-1">
@@ -856,8 +1013,8 @@
                     </form>
                 </x-card>
 
-                <x-card title="Login-Hintergründe"
-                        description="Vollflächige Hintergrundbilder der Anmeldeseite, bis zu {{ \App\Support\LoginBackgrounds::MAX_IMAGES }} Stück. Ob ein festes, zufälliges oder wechselndes Bild gezeigt wird, stellst du unter „Erscheinungsbild“ ein.">
+                <x-card data-find="Login-Hintergründe (Bilder)" title="Login-Hintergründe"
+                        description="Vollflächige Hintergrundbilder der Anmeldeseite, bis zu {{ \App\Support\LoginBackgrounds::MAX_IMAGES }} Stück. Ob ein festes, zufälliges oder wechselndes Bild gezeigt wird, stellst du oben unter „Hintergrund der Anmeldeseite“ ein.">
                     @if ($loginBackgroundPaths !== [])
                         <ul class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                             @foreach ($loginBackgroundPaths as $i => $bgPath)

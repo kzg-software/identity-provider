@@ -34,6 +34,19 @@
     @endif
 </form>
 
+@if (\App\Auth\WindowsSso::buttonVisible())
+<div id="windowsLoginWrap" class="hidden mt-4">
+    <div class="relative my-4">
+        <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-gray-200"></div></div>
+        <div class="relative flex justify-center text-xs"><span class="bg-white px-2 text-gray-400">oder</span></div>
+    </div>
+    <x-button type="button" variant="secondary" class="w-full" id="windowsLoginButton">
+        <x-icon name="shield-check" class="h-4 w-4" />
+        <span id="windowsLoginLabel">Mit Windows anmelden</span>
+    </x-button>
+    <p id="windowsLoginError" class="hidden mt-2 text-sm text-red-600 text-center"></p>
+</div>
+@endif
 @if (\App\Support\SecuritySettings::passwordlessAnyEnabled())
 <div id="passkeyLoginWrap" class="hidden mt-4" x-data="{ loading: false }" x-on:pageshow.window="loading = false">
     <div class="relative my-4">
@@ -96,30 +109,93 @@
 @endpush
 @endif
 
-@if (! request()->boolean('manual') && ! $errors->any() && \App\Models\SystemSetting::windowsSsoEnabled())
+@php
+    // Kerberos zuerst. Der alte NTLM-Endpunkt (veraltet) ist nur noch Rückfall
+    // und wird in einer späteren Version entfernt.
+    $windowsEndpoints = \App\Auth\WindowsSso::endpoints();
+    $windowsAuto = ! request()->boolean('manual') && ! $errors->any();
+@endphp
+@if ($windowsEndpoints !== [])
 <script>
     (function () {
         var notice = document.getElementById('autoLoginNotice');
-        notice.classList.remove('hidden');
+        var wrap = document.getElementById('windowsLoginWrap');
+        var button = document.getElementById('windowsLoginButton');
+        var label = document.getElementById('windowsLoginLabel');
+        var error = document.getElementById('windowsLoginError');
+        var labelText = label ? label.textContent : '';
+        var endpoints = @json($windowsEndpoints, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
+        var fallback = '{{ route('dashboard') }}';
 
-        fetch('{{ route('auth.negotiate') }}', {
-            method: 'GET',
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json' },
-        }).then(function (res) {
-            if (res.ok) {
-                return res.json().then(function (data) {
-                    if (data && data.success) {
-                        window.location.href = data.redirect || '{{ route('dashboard') }}';
-                        return;
+        // Probiert die Verfahren nacheinander. Bei Erfolg geht es weiter zum Ziel,
+        // sonst wird onFail mit einer Meldung (oder null) aufgerufen.
+        function run(explicit, onFail) {
+            function attempt(index) {
+                if (index >= endpoints.length) {
+                    onFail(null);
+                    return;
+                }
+
+                fetch(endpoints[index] + (explicit ? '?explicit=1' : ''), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                }).then(function (res) {
+                    if (res.ok) {
+                        return res.json().then(function (data) {
+                            if (data && data.success) {
+                                window.location.href = data.redirect || fallback;
+                                return;
+                            }
+                            attempt(index + 1);
+                        });
                     }
-                    notice.classList.add('hidden');
+                    // Abgelehnt (Workflow, gesperrtes Konto) oder zu viele Versuche: nicht mit dem nächsten Verfahren weiterprobieren.
+                    if (res.status === 403 || res.status === 429) {
+                        return res.json().catch(function () { return {}; }).then(function (data) {
+                            onFail(res.status === 429
+                                ? 'Zu viele Versuche. Bitte einen Moment warten.'
+                                : ((data && data.message) || 'Die Windows-Anmeldung wurde abgelehnt.'));
+                        });
+                    }
+                    attempt(index + 1);
+                }).catch(function () {
+                    attempt(index + 1);
                 });
             }
+
+            attempt(0);
+        }
+
+        function showButton() {
+            if (wrap) { wrap.classList.remove('hidden'); }
+        }
+
+        if (button) {
+            button.addEventListener('click', function () {
+                error.classList.add('hidden');
+                button.disabled = true;
+                label.textContent = 'Anmeldung läuft …';
+
+                run(true, function (message) {
+                    button.disabled = false;
+                    label.textContent = labelText;
+                    error.textContent = message || 'Die Windows-Anmeldung hat nicht geklappt. Bist du im Firmennetz an Windows angemeldet? Sonst melde dich mit Benutzername und Passwort an.';
+                    error.classList.remove('hidden');
+                });
+            });
+        }
+
+        @if ($windowsAuto)
+        notice.classList.remove('hidden');
+        run(false, function () {
             notice.classList.add('hidden');
-        }).catch(function () {
-            notice.classList.add('hidden');
+            showButton();
         });
+        @else
+        // Manueller Modus (z. B. nach der Abmeldung): nicht still anmelden, aber den Button anbieten.
+        showButton();
+        @endif
     })();
 </script>
 @endif

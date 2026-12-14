@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\SsoSession;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -24,7 +25,7 @@ Schedule::command('directory:sync-users --full')->daily()->withoutOverlapping();
 Schedule::command('scim:sync')->everyTenMinutes()->withoutOverlapping();
 
 // Entfernt Anwendungs-Sitzungen fuer Single Logout, deren Portal-Sitzung laengst abgelaufen ist.
-Schedule::call(fn () => \App\Models\SsoSession::query()->where('updated_at', '<', now()->subDays(2))->delete())
+Schedule::call(fn () => SsoSession::query()->where('updated_at', '<', now()->subDays(2))->delete())
     ->daily()
     ->name('sso-sessions-prune');
 
@@ -40,6 +41,9 @@ Schedule::command('backup:run')->everyThirtyMinutes()->withoutOverlapping()->onO
 // Prüft das GitHub-Repository auf neue Releases (Ergebnis wird in der
 // Administration unter "Aktualisierungen" angezeigt).
 Schedule::command('updates:check --force')->everyTwoHours()->withoutOverlapping();
+
+// Erneuert OIDC-Schlüssel und SAML-Zertifikate 30 Tage vor dem Ende (schaltbar in der Verwaltung, standardmäßig an).
+Schedule::command('keys:rotate-due')->dailyAt('02:40')->withoutOverlapping();
 
 // Gleicht die Administrator-Benachrichtigungen (Glocke) mit dem Systemzustand ab.
 Schedule::command('notifications:sync')->everyFifteenMinutes()->withoutOverlapping();

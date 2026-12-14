@@ -5,9 +5,14 @@
     $isOidc = $provider->isOidc();
     $client = $provider->oauthClient;
     $sp = $provider->samlServiceProvider;
-    $tabs = $isOidc
-        ? ['allgemein' => 'Allgemein', 'protokoll' => 'Protokoll', 'claims' => 'Claims', 'sicherheit' => 'Sicherheit', 'token' => 'Token & Session', 'erweitert' => 'Erweitert']
-        : ['allgemein' => 'Allgemein', 'protokoll' => 'Protokoll', 'claims' => 'Attribute', 'sicherheit' => 'Sicherheit', 'token' => 'Session', 'erweitert' => 'Erweitert'];
+    $tabs = [
+        'allgemein' => 'Allgemein',
+        'erweitert' => 'Anbindung',
+        'claims' => $isOidc ? 'Freigegebene Daten' : 'Attribute',
+        'sicherheit' => 'Sicherheit',
+    ];
+    // Frühere Reiter (Protokoll, Token & Session) gibt es nicht mehr, ihr Inhalt steht jetzt unter Allgemein und Sicherheit.
+    $tab = ['protokoll' => 'allgemein', 'token' => 'sicherheit'][$tab] ?? $tab;
     $tab = array_key_exists($tab, $tabs) ? $tab : 'allgemein';
     $act = route('admin.providers.update', $provider);
 @endphp
@@ -39,6 +44,8 @@
 @endif
 
 <x-tabs :base="route('admin.providers.show', $provider)" :current="$tab" :tabs="$tabs" />
+
+<div class="max-w-3xl">
 
 {{-- ============ ALLGEMEIN ============ --}}
 @if ($tab === 'allgemein')
@@ -81,19 +88,7 @@
         </form>
     </x-card>
 
-    @if ($isOidc && $client->secret_required)
-        <x-danger-zone class="mt-6" title="Client Secret neu erzeugen">
-            <p class="w-full text-sm text-red-700">Das alte Secret wird sofort ungültig und muss in der Anwendung aktualisiert werden.</p>
-            <x-confirm-form :action="route('admin.providers.regenerate-secret', $provider)" method="POST" icon="key"
-                            title="Secret neu erzeugen" message="Ein neues Client Secret wird erzeugt. Das alte wird sofort ungültig."
-                            label="Secret neu erzeugen" variant="secondary" size="sm" />
-        </x-danger-zone>
-    @endif
-@endif
-
-{{-- ============ PROTOKOLL ============ --}}
-@if ($tab === 'protokoll')
-    <x-card title="Protokoll">
+    <x-card title="Adressen und Protokoll" class="mt-6">
         <form method="POST" action="{{ $act }}" class="space-y-5">
             @csrf @method('PUT')
             <input type="hidden" name="section" value="protokoll">
@@ -124,7 +119,7 @@
                     <x-input type="url" name="backchannel_logout_uri" value="{{ $client->backchannel_logout_uri }}" />
                 </div>
                 <div>
-                    <x-input-label>Grant Types</x-input-label>
+                    <x-input-label>Erlaubte Anmeldearten (Grant Types)</x-input-label>
                     <div class="mt-1 flex flex-wrap gap-4">
                         @foreach (['authorization_code' => 'Normaler Login', 'refresh_token' => 'Angemeldet bleiben', 'client_credentials' => 'Server zu Server'] as $g => $label)
                             <label class="flex cursor-pointer select-none items-center gap-2.5 text-sm text-gray-700">
@@ -183,6 +178,52 @@
             <x-button type="submit" size="sm">Speichern</x-button>
         </form>
     </x-card>
+
+    @if ($isOidc && $client->secret_required)
+        <x-danger-zone class="mt-6" title="Client Secret neu erzeugen">
+            <p class="w-full text-sm text-red-700">Das alte Secret wird sofort ungültig und muss in der Anwendung aktualisiert werden.</p>
+            <x-confirm-form :action="route('admin.providers.regenerate-secret', $provider)" method="POST" icon="key"
+                            title="Secret neu erzeugen" message="Ein neues Client Secret wird erzeugt. Das alte wird sofort ungültig."
+                            label="Secret neu erzeugen" variant="secondary" size="sm" />
+        </x-danger-zone>
+    @endif
+
+    <x-danger-zone class="mt-6" title="Provider löschen">
+        <p class="w-full text-sm text-red-700">
+            Der Provider {{ $provider->name }} wird endgültig gelöscht.
+            @if ($provider->applications->isNotEmpty()) Verknüpfte Anwendungen verlieren dadurch ihren Provider. @endif
+        </p>
+        <x-confirm-form :action="route('admin.providers.destroy', $provider)"
+                        title="Provider löschen"
+                        :message="'Der Provider '.$provider->name.' und seine technische Konfiguration werden endgültig gelöscht.'"
+                        label="Provider löschen" size="sm" />
+    </x-danger-zone>
+@endif
+
+{{-- ============ ANBINDUNG ============ --}}
+@if ($tab === 'erweitert')
+    <x-card title="Das trägst du in der Anwendung ein" description="Diese Adressen und Kennungen braucht die Anwendung, um sich mit diesem System zu verbinden.">
+            @if ($isOidc)
+                <x-dl mono :rows="[
+                    'Client-ID' => $client->client_id,
+                    'Issuer' => config('app.url'),
+                    'Authorization Endpoint' => url('/oauth/authorize'),
+                    'Token Endpoint' => url('/oauth/token'),
+                    'UserInfo Endpoint' => url('/oauth/userinfo'),
+                    'Logout Endpoint' => url('/oauth/logout'),
+                    'Discovery' => url('/.well-known/openid-configuration'),
+                    'JWKS' => url('/.well-known/jwks.json'),
+                ]" />
+            @else
+                <x-dl mono :rows="array_filter([
+                    'Entity ID (IdP)' => url('/saml/metadata'),
+                    'Entity ID (SP)' => $sp->entity_id,
+                    'SSO Endpoint' => url('/saml/sso'),
+                    'SLO Endpoint' => url('/saml/slo'),
+                    'Metadaten (SP-spezifisch)' => optional($provider->applications->first())->id ? url('/saml/'.$provider->applications->first()->id.'/metadata') : null,
+                ])" />
+            @endif
+        </x-card>
 @endif
 
 {{-- ============ CLAIMS / ATTRIBUTE ============ --}}
@@ -293,11 +334,8 @@
             <x-button type="submit" size="sm">Speichern</x-button>
         </form>
     </x-card>
-@endif
 
-{{-- ============ TOKEN & SESSION ============ --}}
-@if ($tab === 'token')
-    <x-card :title="$isOidc ? 'Token & Session' : 'Session'">
+    <x-card :title="$isOidc ? 'Gültigkeit der Tokens' : 'Gültigkeit der Sitzung'" class="mt-6">
         <form method="POST" action="{{ $act }}" class="space-y-5">
             @csrf @method('PUT')
             <input type="hidden" name="section" value="token">
@@ -328,42 +366,5 @@
         </form>
     </x-card>
 @endif
-
-{{-- ============ ERWEITERT ============ --}}
-@if ($tab === 'erweitert')
-    <div class="space-y-6">
-        <x-card title="Metadaten & Endpunkte" description="Diese Werte trägst du in der Anwendung ein.">
-            @if ($isOidc)
-                <x-dl mono :rows="[
-                    'Issuer' => config('app.url'),
-                    'Authorization Endpoint' => url('/oauth/authorize'),
-                    'Token Endpoint' => url('/oauth/token'),
-                    'UserInfo Endpoint' => url('/oauth/userinfo'),
-                    'Logout Endpoint' => url('/oauth/logout'),
-                    'Discovery' => url('/.well-known/openid-configuration'),
-                    'JWKS' => url('/.well-known/jwks.json'),
-                ]" />
-            @else
-                <x-dl mono :rows="array_filter([
-                    'Entity ID (IdP)' => url('/saml/metadata'),
-                    'Entity ID (SP)' => $sp->entity_id,
-                    'SSO Endpoint' => url('/saml/sso'),
-                    'SLO Endpoint' => url('/saml/slo'),
-                    'Metadaten (SP-spezifisch)' => optional($provider->applications->first())->id ? url('/saml/'.$provider->applications->first()->id.'/metadata') : null,
-                ])" />
-            @endif
-        </x-card>
-
-        <x-danger-zone>
-            <p class="w-full text-sm text-red-700">
-                Der Provider {{ $provider->name }} wird endgültig gelöscht.
-                @if ($provider->applications->isNotEmpty()) Verknüpfte Anwendungen verlieren dadurch ihren Provider. @endif
-            </p>
-            <x-confirm-form :action="route('admin.providers.destroy', $provider)"
-                            title="Provider löschen"
-                            :message="'Der Provider '.$provider->name.' und seine technische Konfiguration werden endgültig gelöscht.'"
-                            label="Provider löschen" size="sm" />
-        </x-danger-zone>
-    </div>
-@endif
+</div>
 @endsection

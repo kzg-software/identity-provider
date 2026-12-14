@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureNotInMaintenance
 {
     private const ALWAYS_ALLOWED_ROUTES = [
-        'login', 'login.attempt', 'login.directory', 'logout', 'auth.negotiate',
+        'login', 'login.attempt', 'login.directory', 'logout', 'auth.negotiate', 'auth.kerberos',
         'admin.settings.edit', 'admin.settings.update',
     ];
 

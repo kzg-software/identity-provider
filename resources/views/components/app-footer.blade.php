@@ -27,7 +27,7 @@
             @if ($showUpdate)
                 <a href="{{ route('admin.updates.index') }}"
                    class="inline-flex items-center gap-1 font-medium text-laravel-600 hover:text-laravel-700">
-                    <x-icon name="sparkles" class="h-3.5 w-3.5" />
+                    <x-icon name="arrow-path" class="h-3.5 w-3.5" />
                     Update verfügbar: {{ $status['latest'] }}
                 </a>
             @endif

@@ -54,4 +54,34 @@ class SystemSetting extends Model
     {
         return static::bool('windows_sso_enabled', true);
     }
+
+    /**
+     * Netze (IP-Adressen oder CIDR, getrennt durch Zeilenumbruch oder Komma),
+     * aus denen die Windows-Anmeldung angeboten wird. Leer: von überall.
+     */
+    public static function windowsSsoNetworks(): string
+    {
+        return (string) static::get('windows_sso_networks', '');
+    }
+
+    /**
+     * Zeigt die Anmeldeseite den Button „Mit Windows anmelden“ (wenn die
+     * Windows-Anmeldung an ist und ein Verfahren bereitsteht)? Standard: an.
+     */
+    public static function windowsLoginButtonEnabled(): bool
+    {
+        return static::bool('windows_login_button_enabled', true);
+    }
+
+    /**
+     * Ist der veraltete NTLM-Endpunkt (/auth/negotiate) noch erlaubt?
+     * Standard: an, damit bestehende Setups weiterlaufen. Wird in einer
+     * späteren Version entfernt.
+     *
+     * @deprecated Durch Kerberos ersetzt.
+     */
+    public static function ntlmLegacyEnabled(): bool
+    {
+        return static::bool('ntlm_legacy_enabled', true);
+    }
 }

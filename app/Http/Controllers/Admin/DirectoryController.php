@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Auth\Kerberos\KerberosService;
 use App\Directory\DirectorySyncService;
 use App\Directory\DirectoryTestService;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Directory;
+use App\Models\GroupRoleMapping;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -15,7 +18,10 @@ class DirectoryController extends Controller
 {
     public function index(): View
     {
-        $directories = Directory::query()->orderByDesc('priority')->get();
+        $directories = Directory::query()
+            ->withCount(['users', 'directoryGroups'])
+            ->orderByDesc('priority')
+            ->get();
 
         return view('admin.directories.index', compact('directories'));
     }
@@ -33,14 +39,40 @@ class DirectoryController extends Controller
 
         AuditLog::record('admin.directory_created', $request->user(), ['directory_id' => $directory->id]);
 
-        return redirect()->route('admin.directories.show', $directory)->with('status', 'Verzeichnis wurde angelegt.');
+        $redirect = redirect()->route('admin.directories.show', $directory);
+
+        // Gleich einmal abgleichen, damit Benutzer und Gruppen sofort da sind.
+        if ($directory->is_active && $request->boolean('sync_now')) {
+            $result = (new DirectorySyncService)->syncNow($directory);
+
+            return $result['ok']
+                ? $redirect->with('status', "Verzeichnis angelegt und abgeglichen: {$result['users']} Benutzer, {$result['groups']} Gruppen.")
+                : $redirect->with('status', 'Verzeichnis wurde angelegt.')->with('ldap_error', $result['message']);
+        }
+
+        return $redirect->with('status', 'Verzeichnis wurde angelegt.');
     }
 
-    public function show(Directory $directory): View
+    public function show(Request $request, Directory $directory): View
     {
-        $directory->load(['directoryGroups' => fn ($q) => $q->orderBy('name')->limit(50)]);
+        $term = trim((string) $request->query('g'));
 
-        return view('admin.directories.show', compact('directory'));
+        $groups = $directory->directoryGroups()
+            ->withCount('directoryUsers')
+            ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.str_replace(['%', '_'], '', $term).'%'))
+            ->orderBy('name')
+            ->limit(100)
+            ->get();
+
+        return view('admin.directories.show', [
+            'directory' => $directory,
+            'groups' => $groups,
+            'groupTotal' => $directory->directoryGroups()->count(),
+            'userCount' => $directory->users()->count(),
+            'mappingCount' => GroupRoleMapping::where('directory_id', $directory->id)->count(),
+            'kerberosReady' => app(KerberosService::class)->isConfigured() && filled($directory->kerberos_realm),
+            'groupSearch' => $term,
+        ]);
     }
 
     public function edit(Directory $directory): View
@@ -93,6 +125,47 @@ class DirectoryController extends Controller
         $result = (new DirectoryTestService)->testConnection($directory);
 
         return back()->with($result['ok'] ? 'status' : 'ldap_error', $result['ok'] ? $result['message'] : $result['message']);
+    }
+
+    /**
+     * Prüft die Verbindung mit den Werten aus dem Formular, noch bevor sie
+     * gespeichert sind. Ein leeres Passwort greift beim Bearbeiten auf das
+     * gespeicherte zurück.
+     */
+    public function testDraft(Request $request): JsonResponse
+    {
+        // Beim Prüfen darf das Formular noch unvollständig sein (Name, Typ).
+        $request->merge([
+            'name' => $request->input('name') ?: 'Entwurf',
+            'type' => $request->input('type') ?: 'active_directory',
+        ]);
+
+        $data = $this->validateDirectory($request);
+        $draft = new Directory($this->mapData($data, $request));
+
+        if (empty($data['bind_password']) && $request->filled('directory_id')) {
+            $stored = Directory::find($request->integer('directory_id'));
+            $draft->bind_password_encrypted = $stored?->bind_password_encrypted;
+        }
+
+        $missing = [];
+        if (blank($draft->ldap_server) && blank($draft->domain_controller)) {
+            $missing[] = 'LDAP-Server';
+        }
+        if (blank($draft->bind_user)) {
+            $missing[] = 'Bind-Benutzer';
+        }
+        if ($missing !== []) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Zum Prüfen fehlt noch: '.implode(', ', $missing).'.',
+            ]);
+        }
+
+        // Eine Kennung für die Verbindung, die es für gespeicherte Verzeichnisse nie gibt.
+        $draft->setAttribute('id', 0);
+
+        return response()->json((new DirectoryTestService)->testConnection($draft));
     }
 
     public function searchUser(Request $request, Directory $directory): RedirectResponse

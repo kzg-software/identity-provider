@@ -287,12 +287,10 @@ systemctl restart "php${PHP_VERSION}-fpm"
 # ── nginx-vhost ───────────────────────────────────────────────────────────────
 log "nginx-Vhost einrichten"
 cat > "/etc/nginx/sites-available/auth-system.conf" <<EOF
-# Windows Integrated Authentication (Kerberos/SPNEGO) kann nginx selbst
-# NICHT terminieren - das braucht entweder Apache mit mod_auth_gssapi (oder
-# IIS) als Reverse-Proxy davor, oder man nutzt den bereits im Code
-# vorhandenen In-App-NTLM-Endpoint (/auth/negotiate), der genau für ein
-# reines nginx-Setup ohne vorgeschalteten Kerberos-fähigen Webserver gebaut
-# wurde (siehe README zum Sicherheitsunterschied der beiden Verfahren).
+# Windows-Anmeldung (Kerberos) prüft die Anwendung selbst, nginx muss dafür
+# nichts können: Der Browser schickt das Ticket im Header "Authorization:
+# Negotiate ..." an /auth/kerberos. Einrichtung: docs/KERBEROS.md. Der alte
+# NTLM-Endpoint (/auth/negotiate) ist veraltet und prüft den Namen nicht.
 
 server {
     listen 80;
@@ -320,6 +318,10 @@ server {
 
     # Grosszuegig, damit auch das Einspielen einer Datensicherung durchpasst.
     client_max_body_size 512m;
+
+    # Kerberos-Tickets kommen im Header "Authorization: Negotiate ..." und sind
+    # bei Benutzern mit vielen Gruppen weit größer als die Standard-Puffer.
+    large_client_header_buffers 8 32k;
 
     location / {
         try_files \$uri \$uri/ /index.php?\$query_string;

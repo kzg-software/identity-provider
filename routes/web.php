@@ -6,23 +6,28 @@ use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\DirectoryController;
 use App\Http\Controllers\Admin\GroupRoleMappingController;
 use App\Http\Controllers\Admin\ImpersonateController;
+use App\Http\Controllers\Admin\KerberosController as AdminKerberosController;
 use App\Http\Controllers\Admin\MailQueueController;
 use App\Http\Controllers\Admin\OidcKeyController;
 use App\Http\Controllers\Admin\ProviderController;
 use App\Http\Controllers\Admin\SamlCertificateController;
 use App\Http\Controllers\Admin\ScimController;
+use App\Http\Controllers\Admin\SearchController;
 use App\Http\Controllers\Admin\SessionController;
 use App\Http\Controllers\Admin\SettingController;
+use App\Http\Controllers\Admin\SigningController;
 use App\Http\Controllers\Admin\SystemStatusController;
 use App\Http\Controllers\Admin\SystemUpdateController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\WhatsNewController;
 use App\Http\Controllers\Admin\WorkflowController;
+use App\Http\Controllers\Auth\KerberosController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\NegotiateController;
-use App\Http\Controllers\Auth\WorkflowFlowController;
 use App\Http\Controllers\Auth\PasskeyLoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Auth\WorkflowFlowController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InstallController;
 use App\Http\Controllers\NotificationController;
@@ -91,6 +96,8 @@ Route::prefix('install')->name('install.')->group(function () {
     Route::post('finish', [InstallController::class, 'complete'])->name('complete');
 });
 
+Route::get('auth/kerberos', KerberosController::class)->name('auth.kerberos');
+// Veraltet (NTLM ohne Prüfung gegen den Domain Controller), wird entfernt.
 Route::get('auth/negotiate', NegotiateController::class)->name('auth.negotiate');
 
 // Seiten interaktiver Workflow-Bausteine (Hinweis, Nutzungsbedingungen, …)
@@ -187,6 +194,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('settings', [SettingController::class, 'update'])->name('settings.update');
+        Route::get('settings/export', [SettingController::class, 'export'])->name('settings.export');
         Route::post('settings/test-mail', [SettingController::class, 'sendTestMail'])->name('settings.test-mail');
         Route::post('settings/logo', [SettingController::class, 'uploadLogo'])->name('settings.logo.upload');
         Route::delete('settings/logo', [SettingController::class, 'deleteLogo'])->name('settings.logo.delete');
@@ -202,6 +210,8 @@ Route::middleware('auth')->group(function () {
         Route::get('directories', [DirectoryController::class, 'index'])->name('directories.index');
         Route::get('directories/create', [DirectoryController::class, 'create'])->name('directories.create');
         Route::post('directories', [DirectoryController::class, 'store'])->name('directories.store');
+        Route::post('directories/test-draft', [DirectoryController::class, 'testDraft'])
+            ->middleware('throttle:20,1')->name('directories.test-draft');
         Route::get('directories/{directory}', [DirectoryController::class, 'show'])->name('directories.show');
         Route::get('directories/{directory}/edit', [DirectoryController::class, 'edit'])->name('directories.edit');
         Route::put('directories/{directory}', [DirectoryController::class, 'update'])->name('directories.update');
@@ -215,6 +225,12 @@ Route::middleware('auth')->group(function () {
         Route::post('directories/{directory}/raw-query', [DirectoryController::class, 'rawQuery'])->name('directories.raw-query');
         Route::post('directories/{directory}/sync', [DirectoryController::class, 'sync'])->name('directories.sync');
 
+        Route::get('kerberos', [AdminKerberosController::class, 'index'])->name('kerberos.index');
+        Route::post('kerberos/keytab', [AdminKerberosController::class, 'upload'])->name('kerberos.upload');
+        Route::delete('kerberos/keytab', [AdminKerberosController::class, 'destroy'])->name('kerberos.destroy');
+        Route::put('kerberos/settings', [AdminKerberosController::class, 'updateSettings'])->name('kerberos.settings');
+        Route::get('kerberos/probe', [AdminKerberosController::class, 'probe'])->name('kerberos.probe');
+
         Route::get('status', [SystemStatusController::class, 'index'])->name('status.index');
 
         Route::get('mail-queue', [MailQueueController::class, 'index'])->name('mail-queue.index');
@@ -226,6 +242,8 @@ Route::middleware('auth')->group(function () {
         Route::delete('mail-queue/failed', [MailQueueController::class, 'flush'])->name('mail-queue.flush');
         Route::delete('mail-queue/{uuid}', [MailQueueController::class, 'forget'])->name('mail-queue.forget');
 
+        Route::get('whats-new', [WhatsNewController::class, 'show'])->name('whats-new.show');
+        Route::post('whats-new/dismiss', [WhatsNewController::class, 'dismiss'])->name('whats-new.dismiss');
         Route::get('updates', [SystemUpdateController::class, 'index'])->name('updates.index');
         Route::post('updates/check', [SystemUpdateController::class, 'check'])->name('updates.check');
 
@@ -270,19 +288,27 @@ Route::middleware('auth')->group(function () {
 
         Route::permanentRedirect('saml-service-providers', 'admin/providers');
 
-        Route::get('oidc-keys', [OidcKeyController::class, 'index'])->name('oidc-keys.index');
+        Route::get('signing', [SigningController::class, 'index'])->name('signing.index');
+        // Die früheren Einzelseiten leiten auf die gemeinsame Seite um.
+        Route::redirect('oidc-keys', '/admin/signing')->name('oidc-keys.index');
+        Route::redirect('saml-certificates', '/admin/signing')->name('saml-certificates.index');
         Route::post('oidc-keys/rotate', [OidcKeyController::class, 'rotate'])->name('oidc-keys.rotate');
+        Route::put('oidc-keys/auto', [OidcKeyController::class, 'updateAuto'])->name('oidc-keys.auto');
 
-        Route::get('saml-certificates', [SamlCertificateController::class, 'index'])->name('saml-certificates.index');
         Route::post('saml-certificates/rotate', [SamlCertificateController::class, 'rotate'])->name('saml-certificates.rotate');
+        Route::put('saml-certificates/auto', [SamlCertificateController::class, 'updateAuto'])->name('saml-certificates.auto');
 
         Route::get('backups', [BackupController::class, 'index'])->name('backups.index');
         Route::post('backups/download', [BackupController::class, 'download'])->name('backups.download');
         Route::post('backups/restore', [BackupController::class, 'restore'])->name('backups.restore');
+        Route::get('backups/available', [BackupController::class, 'available'])->name('backups.available');
+        Route::delete('backups/target', [BackupController::class, 'destroyFromTarget'])->middleware('throttle:10,1')->name('backups.target.destroy');
+        Route::post('backups/inspect', [BackupController::class, 'inspect'])->middleware('throttle:10,1')->name('backups.inspect');
         Route::put('backups/auto', [BackupController::class, 'updateAuto'])->name('backups.auto.update');
         Route::post('backups/auto/run', [BackupController::class, 'runAuto'])->name('backups.auto.run');
         Route::post('backups/auto/test', [BackupController::class, 'testDestination'])->name('backups.auto.test');
 
+        Route::get('search', SearchController::class)->name('search');
         Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
         Route::get('audit-log/export', [AuditLogController::class, 'export'])->name('audit-log.export');
 

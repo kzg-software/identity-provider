@@ -7,8 +7,8 @@
 
 <div class="max-w-4xl space-y-6">
     <div>
-        <h1 class="mb-1 text-2xl font-semibold text-gray-900">Mein Account</h1>
-        <p class="text-gray-500">Deine Kontodaten und Einstellungen an einem Ort.</p>
+        <h1 class="mb-1 text-xl font-semibold text-gray-900">Mein Account</h1>
+        <p class="text-sm text-gray-500">Deine Kontodaten und Einstellungen an einem Ort.</p>
     </div>
 
     {{-- Kontodaten --}}

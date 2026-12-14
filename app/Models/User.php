@@ -199,6 +199,17 @@ class User extends Authenticatable
         return $this->auth_source === 'local';
     }
 
+    /** Woher das Konto kommt, in Worten für die Verwaltung. */
+    public function authSourceLabel(): string
+    {
+        return match ($this->auth_source) {
+            'local' => 'Lokal',
+            'active_directory' => 'Active Directory',
+            'ldap' => 'LDAP',
+            default => (string) $this->auth_source,
+        };
+    }
+
     /**
      * Zugewiesene Rollen aus Gruppen-Mapping und manueller Vergabe.
      *

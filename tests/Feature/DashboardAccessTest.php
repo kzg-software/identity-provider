@@ -33,7 +33,7 @@ class DashboardAccessTest extends TestCase
         $response->assertViewIs('admin.dashboard');
         $response->assertSee('Benutzer insgesamt');
         $response->assertSee('Aktive Benutzer');
-        $response->assertSee('Schnellzugriffe');
+        $response->assertSee('Häufige Aufgaben');
     }
 
     public function test_admin_dashboard_route_shows_the_personal_portal(): void
@@ -227,8 +227,21 @@ class DashboardAccessTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
         $response->assertOk();
-        $response->assertSee('Fehlgeschlagene Logins (24h)');
+        $response->assertSee('Fehlgeschlagene Anmeldungen');
         $response->assertSee('>2<', false);
+    }
+
+    public function test_windows_logins_show_up_in_the_recent_logins_list(): void
+    {
+        $admin = User::factory()->create(['auth_source' => 'local', 'is_admin' => true, 'is_active' => true]);
+        $windowsUser = User::factory()->create(['name' => 'Wilma Windows', 'is_active' => true]);
+
+        AuditLog::record('login.windows_sso', $windowsUser, ['method' => 'kerberos']);
+
+        $this->actingAs($admin)->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Wilma Windows')
+            ->assertSee('über Windows');
     }
 
     public function test_category_section_appears_already_with_a_single_application(): void
@@ -247,5 +260,52 @@ class DashboardAccessTest extends TestCase
         $response->assertOk();
         $response->assertSee('Allgemein');
         $response->assertSee('Solo App');
+    }
+
+    private function portalApps(int $count): void
+    {
+        foreach (range(1, $count) as $i) {
+            Application::create([
+                'name' => "Portal App {$i}",
+                'slug' => "portal-app-{$i}",
+                'launch_url' => "https://app{$i}.example.de",
+                'is_active' => true,
+            ]);
+        }
+    }
+
+    public function test_portal_page_has_a_title_and_a_pin_button_per_application(): void
+    {
+        $user = User::factory()->create(['auth_source' => 'local', 'is_admin' => false, 'is_active' => true]);
+        $this->portalApps(2);
+
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Meine Anwendungen')
+            ->assertSee('Portal App 1')
+            ->assertSee('portal_pinned', false)
+            ->assertSee('Portal App 2 anheften')
+            ->assertSee('Angeheftet')
+            ->assertDontSee('Anwendung suchen');
+    }
+
+    public function test_portal_search_appears_with_many_applications(): void
+    {
+        $user = User::factory()->create(['auth_source' => 'local', 'is_admin' => false, 'is_active' => true]);
+        $this->portalApps(6);
+
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Anwendung suchen');
+    }
+
+    public function test_portal_without_menu_for_a_single_entry(): void
+    {
+        $user = User::factory()->create(['auth_source' => 'local', 'is_admin' => false, 'is_active' => true]);
+
+        // Es gibt nur "Meine Anwendungen": kein Reiter und kein Menü-Knopf in der Kopfleiste.
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('aria-label="Menü"', false);
     }
 }

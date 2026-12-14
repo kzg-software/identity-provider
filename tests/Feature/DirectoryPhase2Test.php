@@ -53,12 +53,7 @@ class DirectoryPhase2Test extends TestCase
         $this->assertTrue(SystemSetting::windowsSsoEnabled());
         $this->get(route('login'))->assertSee('auth/negotiate', false);
 
-        $this->actingAs($admin)->put(route('admin.settings.update'), [
-            'system_name' => 'Auth',
-            'base_url' => 'https://auth.example.com',
-            'timezone' => 'Europe/Berlin',
-            'locale' => 'de',
-            'session_lifetime' => 120,
+        $this->actingAs($admin)->put(route('admin.kerberos.settings'), [
             // windows_sso_enabled nicht mitgeschickt -> aus (wie eine leere Checkbox)
         ])->assertSessionHasNoErrors();
 
@@ -205,12 +200,14 @@ class DirectoryPhase2Test extends TestCase
 
         $this->actingAs($admin)->get(route('admin.directories.create'))
             ->assertOk()
-            ->assertSee('Erklärung zu diesem Feld', false)
-            ->assertSee('Für die Verbindung nötig');
+            ->assertSee('Pflicht')
+            ->assertSee('Verbindung prüfen')
+            ->assertSee('Weitere Einstellungen');
 
         $this->actingAs($admin)->get(route('admin.directories.edit', $directory))
             ->assertOk()
-            ->assertSee('Erklärung zu diesem Feld', false);
+            ->assertSee('Verbindung prüfen')
+            ->assertSee('Änderungen speichern');
     }
 
     public function test_group_role_mapping_can_be_created_and_deleted(): void
@@ -287,7 +284,7 @@ class DirectoryPhase2Test extends TestCase
             ->assertSee('Noch nicht gefunden')
             ->assertSee('Erika Muster')
             ->assertSee('manuell vergeben')
-            ->assertSee('So funktioniert das Rollen-Mapping')
+            ->assertSee('So funktioniert die Rollen-Zuordnung')
             ->assertDontSee('Es gibt keine Zuordnung für die Rolle');
     }
 

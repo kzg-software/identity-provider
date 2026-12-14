@@ -4,7 +4,7 @@
 <x-page-header
     title="Anwendung anlegen"
     :back="route('admin.applications.index')" back-label="Alle Anwendungen"
-    description="In wenigen Schritten: zuerst die Anwendung fürs Portal, dann optional ein Provider für die eigentliche Anmeldung (OAuth 2.0 / OpenID Connect oder SAML 2.0)." />
+    description="Zuerst die Anwendung, wie Benutzer sie im Portal sehen. Danach, wenn sie sich per Single Sign-On anmelden soll, die technische Anbindung." />
 
 <form method="POST" action="{{ route('admin.applications.store') }}"
       x-data="applicationWizard({{ Js::from([
@@ -18,13 +18,13 @@
     <input type="hidden" name="provider_mode" :value="providerMode">
 
     {{-- Fortschritt --}}
-    <ol class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-gray-400">
+    <ol class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-gray-500">
         <template x-for="(label, i) in stepLabels" :key="i">
             <li class="flex items-center gap-2">
                 <span class="flex h-5 w-5 items-center justify-center rounded-full border"
                       :class="visibleStep >= i + 1 ? 'border-laravel-600 bg-laravel-600 text-white' : 'border-gray-300'"
                       x-text="i + 1"></span>
-                <span :class="visibleStep === i + 1 && 'text-laravel-700'" x-text="label"></span>
+                <span :class="visibleStep === i + 1 ? 'font-semibold text-gray-900' : ''" x-text="label"></span>
                 <span x-show="i < stepLabels.length - 1" class="text-gray-300">/</span>
             </li>
         </template>
@@ -32,39 +32,37 @@
 
     {{-- Schritt 1: Anwendung --}}
     <div x-show="step === 1" x-cloak>
-        <x-card title="1. Anwendung">
+        <x-card title="Die Anwendung" class="max-w-3xl">
             <div class="space-y-4">
                 <div>
-                    <x-input-label value="Name" />
-                    <x-input type="text" name="name" x-model="name" value="{{ old('name') }}" autofocus />
+                    <x-input-label>Name <span class="ml-1 text-xs font-normal text-gray-400">Pflicht</span></x-input-label>
+                    <x-input type="text" name="name" x-model="name" value="{{ old('name') }}" placeholder="z. B. Zeiterfassung" autofocus />
                     @error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
                 <div>
-                    <x-input-label value="Beschreibung (optional)" />
-                    <x-textarea name="description">{{ old('description') }}</x-textarea>
-                </div>
-                <div>
-                    <x-input-label value="Bereich (optional)" />
-                    <x-input type="text" name="category" list="category-suggestions" value="{{ old('category') }}" placeholder="z. B. Allgemein" />
-                    <datalist id="category-suggestions">
-                        @foreach ($categories as $category)<option value="{{ $category }}">@endforeach
-                    </datalist>
-                    <p class="mt-1 text-xs text-gray-500">Fasst Anwendungen im Portal zu Bereichen zusammen. Gleicher Name gruppiert sie.</p>
-                </div>
-                <div>
-                    <x-input-label>Start-URL (optional)
-                        <x-field-info example="https://app.example.de">Erscheint Benutzern im Portal als Kachel zum Öffnen der Anwendung.</x-field-info>
-                    </x-input-label>
+                    <x-input-label>Adresse zum Öffnen <span class="ml-1 text-xs font-normal text-gray-400">damit gibt es eine Kachel im Portal</span></x-input-label>
                     <x-input type="url" name="launch_url" value="{{ old('launch_url') }}" placeholder="https://app.example.de" />
                 </div>
                 <div>
-                    <x-input-label>Sichtbarkeit
-                        <x-field-info>„Portal“: erscheint im Benutzerportal. „Verborgen“: nur über direkten Link/SSO nutzbar, keine Kachel.</x-field-info>
-                    </x-input-label>
-                    <x-select name="visibility" x-model="visibility">
-                        <option value="portal">Im Benutzerportal anzeigen</option>
-                        <option value="hidden">Verborgen (nur direkter Zugriff / SSO)</option>
-                    </x-select>
+                    <x-input-label>Kurzbeschreibung</x-input-label>
+                    <x-textarea name="description" rows="2" placeholder="Wofür ist die Anwendung?">{{ old('description') }}</x-textarea>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <x-input-label>Bereich</x-input-label>
+                        <x-input type="text" name="category" list="category-suggestions" value="{{ old('category') }}" placeholder="z. B. Verwaltung" />
+                        <datalist id="category-suggestions">
+                            @foreach ($categories as $category)<option value="{{ $category }}">@endforeach
+                        </datalist>
+                        <p class="mt-1 text-xs text-gray-500">Gleiche Namen werden im Portal zusammengefasst.</p>
+                    </div>
+                    <div>
+                        <x-input-label>Im Portal</x-input-label>
+                        <x-select name="visibility" x-model="visibility">
+                            <option value="portal">als Kachel anzeigen</option>
+                            <option value="hidden">verbergen (nur Anmeldung über die Anwendung selbst)</option>
+                        </x-select>
+                    </div>
                 </div>
             </div>
         </x-card>
@@ -72,13 +70,13 @@
 
     {{-- Schritt 2: Provider? --}}
     <div x-show="step === 2" x-cloak>
-        <x-card title="2. Provider hinzufügen?"
-                description="Ein Provider regelt die technische Anmeldung. Ohne Provider ist die Anwendung nur eine Portal-Kachel – ein Provider lässt sich jederzeit später zuweisen.">
+        <x-card title="Soll sich die Anwendung hier anmelden?"
+                description="Dafür braucht sie einen Provider, die technische Anbindung. Ohne Provider ist die Anwendung nur eine Kachel im Portal. Das lässt sich jederzeit nachholen.">
             <div class="grid gap-3 sm:grid-cols-3">
                 @foreach ([
-                    'none' => ['Kein Provider', 'Nur die Anwendung anlegen.'],
-                    'oidc' => ['OAuth 2.0 / OpenID Connect', 'Für moderne Web-, SPA- und Mobile-Apps.'],
-                    'saml' => ['SAML 2.0', 'Für klassische Enterprise-Anwendungen.'],
+                    'none' => ['Nein, nur die Kachel', 'Die Anwendung hat ihre eigene Anmeldung.'],
+                    'oidc' => ['Ja, mit OpenID Connect', 'Die Anwendung verlangt Client-ID und Client Secret. Üblich bei modernen Anwendungen.'],
+                    'saml' => ['Ja, mit SAML 2.0', 'Die Anwendung verlangt Entity-ID und ACS-URL. Üblich bei klassischer Unternehmenssoftware.'],
                 ] as $value => [$label, $hint])
                     <label class="cursor-pointer rounded-lg border p-4 transition"
                            :class="providerMode === '{{ $value }}' ? 'border-laravel-500 ring-1 ring-laravel-500 bg-laravel-50' : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'">
@@ -93,17 +91,17 @@
 
     {{-- Schritt 3: Provider konfigurieren --}}
     <div x-show="step === 3" x-cloak>
-        <x-card x-show="providerMode === 'oidc'" title="3. OAuth 2.0 / OpenID Connect konfigurieren">
+        <x-card x-show="providerMode === 'oidc'" title="Anbindung mit OpenID Connect" description="Die Angaben stehen in der Anleitung der Anwendung unter Single Sign-On." class="max-w-3xl">
             @include('admin.providers._oidc-fields', ['required' => false])
         </x-card>
-        <x-card x-show="providerMode === 'saml'" title="3. SAML 2.0 konfigurieren">
+        <x-card x-show="providerMode === 'saml'" title="Anbindung mit SAML 2.0" description="Die Angaben stehen in der Anleitung der Anwendung unter Single Sign-On." class="max-w-3xl">
             @include('admin.providers._saml-fields', ['required' => false])
         </x-card>
     </div>
 
     {{-- Schritt 4: Zusammenfassung --}}
     <div x-show="step === 4" x-cloak>
-        <x-card title="Zusammenfassung">
+        <x-card title="Das wird angelegt" class="max-w-3xl">
             <dl class="divide-y divide-gray-100 text-sm">
                 <div class="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[minmax(0,11rem)_1fr]">
                     <dt class="text-gray-500">Anwendung</dt>
@@ -111,15 +109,15 @@
                 </div>
                 <div class="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[minmax(0,11rem)_1fr]">
                     <dt class="text-gray-500">Sichtbarkeit</dt>
-                    <dd class="text-gray-900" x-text="visibility === 'portal' ? 'Im Benutzerportal' : 'Verborgen'"></dd>
+                    <dd class="text-gray-900" x-text="visibility === 'portal' ? 'Als Kachel im Portal' : 'Im Portal verborgen'"></dd>
                 </div>
                 <div class="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[minmax(0,11rem)_1fr]">
-                    <dt class="text-gray-500">Provider</dt>
-                    <dd class="text-gray-900" x-text="{ none: 'Kein Provider', oidc: 'OAuth 2.0 / OpenID Connect', saml: 'SAML 2.0' }[providerMode]"></dd>
+                    <dt class="text-gray-500">Anmeldung</dt>
+                    <dd class="text-gray-900" x-text="{ none: 'keine, nur die Kachel', oidc: 'OpenID Connect', saml: 'SAML 2.0' }[providerMode]"></dd>
                 </div>
             </dl>
             <p class="mt-4 text-xs text-gray-500" x-show="providerMode === 'oidc'">
-                Nach dem Erstellen wird das Client Secret <strong>einmalig</strong> angezeigt – bitte sofort sichern.
+                Nach dem Anlegen wird das Client Secret <strong>einmalig</strong> angezeigt. Kopiere es sofort in die Anwendung.
             </p>
         </x-card>
     </div>
@@ -140,8 +138,10 @@
             providerMode: initial.providerMode,
             name: initial.name,
             visibility: initial.visibility,
-            stepLabels: ['Anwendung', 'Provider', 'Konfiguration', 'Zusammenfassung'],
-            get visibleStep() { return this.step; },
+            get stepLabels() {
+                return this.providerMode === 'none' ? ['Anwendung', 'Anmeldung', 'Fertig'] : ['Anwendung', 'Anmeldung', 'Anbindung', 'Fertig'];
+            },
+            get visibleStep() { return this.providerMode === 'none' && this.step === 4 ? 3 : this.step; },
             next() {
                 if (this.step === 2 && this.providerMode === 'none') { this.step = 4; return; }
                 this.step = Math.min(4, this.step + 1);

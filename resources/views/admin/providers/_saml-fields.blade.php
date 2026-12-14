@@ -9,7 +9,7 @@
 
 <div class="space-y-5">
     <div>
-        <x-input-label>Entity ID (SP)
+        <x-input-label>Entity-ID der Anwendung <span class="ml-1 text-xs font-normal text-gray-400">{{ $required ? 'Pflicht' : '' }}</span>
             <x-field-info :required="true" example="https://sp.example.com/metadata">
                 Eindeutige Kennung des Service Providers. Muss exakt dem &lt;saml:Issuer&gt;
                 entsprechen, den die Anwendung in ihrer AuthnRequest sendet.
@@ -19,7 +19,7 @@
     </div>
 
     <div>
-        <x-input-label>ACS URL
+        <x-input-label>ACS-URL <span class="ml-1 text-xs font-normal text-gray-400">{{ $required ? 'Pflicht' : '' }}</span>
             <x-field-info :required="true" example="https://sp.example.com/saml/acs">
                 Assertion Consumer Service – hierhin schickt das System die signierte
                 SAML-Antwort nach erfolgreicher Anmeldung.
@@ -41,7 +41,7 @@
 </div>
 
 <details class="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4" @if($errors->hasAny(['slo_url','certificate','session_lifetime_minutes'])) open @endif>
-    <summary class="cursor-pointer text-sm font-medium text-gray-700">Erweiterte Einstellungen</summary>
+    <summary class="cursor-pointer text-sm font-medium text-gray-700">Weitere Einstellungen <span class="font-normal text-gray-500">(Abmelden, Zertifikat, Signatur, meist nicht nötig)</span></summary>
     <div class="mt-4 space-y-5">
         <div class="grid gap-4 sm:grid-cols-2">
             <div>
