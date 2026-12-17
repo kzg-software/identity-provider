@@ -16,9 +16,7 @@
     $hasLoginBg = ! empty($loginBackground['urls']);
     $isSplit = ($loginLayout ?? 'centered') === 'split';
 
-    $fpVersion = \App\Support\Version::current();
     $fpRepoUrl = \App\Services\UpdateChecker::repositoryUrl();
-    $fpVersionUrl = \App\Services\UpdateChecker::releaseUrl($fpVersion);
 @endphp
 
 @if ($isSplit)
@@ -68,12 +66,6 @@
             <footer class="idp-login-footer shrink-0 w-full px-4 pb-5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-gray-400">
                 <span>{{ $systemName }}</span>
                 <span aria-hidden="true">&middot;</span>
-                @if (\App\Support\Version::isRelease())
-                    <a href="{{ $fpVersionUrl }}" target="_blank" rel="noopener noreferrer" class="hover:text-gray-500 hover:underline">{{ $fpVersion }}</a>
-                @else
-                    <span>{{ $fpVersion }}</span>
-                @endif
-                <span aria-hidden="true">&middot;</span>
                 <a href="{{ $fpRepoUrl }}" target="_blank" rel="noopener noreferrer" class="hover:text-gray-500 hover:underline">Quellcode</a>
             </footer>
         </div>
@@ -106,12 +98,6 @@
         @php $fpMuted = $hasLoginBg ? 'text-white/50 hover:text-white/80' : 'text-gray-400 hover:text-gray-500'; @endphp
         <footer class="idp-login-footer relative z-10 shrink-0 w-full px-4 pb-5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs {{ $fpMuted }}">
             <span>{{ $systemName }}</span>
-            <span aria-hidden="true">&middot;</span>
-            @if (\App\Support\Version::isRelease())
-                <a href="{{ $fpVersionUrl }}" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ $fpVersion }}</a>
-            @else
-                <span>{{ $fpVersion }}</span>
-            @endif
             <span aria-hidden="true">&middot;</span>
             <a href="{{ $fpRepoUrl }}" target="_blank" rel="noopener noreferrer" class="hover:underline">Quellcode</a>
         </footer>
