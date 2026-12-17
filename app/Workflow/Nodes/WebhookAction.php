@@ -70,7 +70,12 @@ class WebhookAction extends ActionNode
         }
 
         try {
-            $response = Http::withHeaders($headers)->timeout(5)->withBody($body, 'application/json')->post($config['url']);
+            if ($this->targetsForbiddenAddress((string) $config['url'])) {
+                throw new \RuntimeException('Zieladresse nicht erlaubt (Link-Local/Metadatendienst).');
+            }
+
+            // Keine Weiterleitungen: sonst ließe sich die Prüfung über einen Redirect umgehen.
+            $response = Http::withHeaders($headers)->withoutRedirecting()->timeout(5)->withBody($body, 'application/json')->post($config['url']);
 
             if ($response->failed()) {
                 throw new \RuntimeException('HTTP '.$response->status());
@@ -80,5 +85,42 @@ class WebhookAction extends ActionNode
         } catch (Throwable $e) {
             AuditLog::record('workflow.webhook_failed', $user, ['url' => $config['url'], 'error' => $e->getMessage()], $application);
         }
+    }
+
+    /**
+     * Schützt vor Zugriffen auf Cloud-Metadatendienste (z. B. 169.254.169.254)
+     * und Link-Local-Adressen. Interne Ziele im LAN bleiben bewusst erlaubt.
+     */
+    private function targetsForbiddenAddress(string $url): bool
+    {
+        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
+
+        if ($host === '') {
+            return true;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            $ips = [$host];
+        } else {
+            $ips = array_merge(
+                array_column(@dns_get_record($host, DNS_A) ?: [], 'ip'),
+                array_column(@dns_get_record($host, DNS_AAAA) ?: [], 'ipv6'),
+            );
+        }
+
+        foreach ($ips as $ip) {
+            $ip = strtolower((string) $ip);
+
+            if (str_starts_with($ip, '::ffff:')) {
+                $ip = substr($ip, 7); // IPv4-mapped IPv6
+            }
+
+            if (str_starts_with($ip, '169.254.') || $ip === '0.0.0.0'
+                || $ip === '::' || preg_match('/^fe[89ab][0-9a-f]:/', $ip)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
