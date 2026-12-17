@@ -37,8 +37,8 @@ RUN composer dump-autoload --no-dev --optimize --no-scripts --no-interaction --i
 ########################################################################
 # 2) Laufzeit-Image
 ########################################################################
-# PHP 8.6.0 (enthält auch die Korrekturen aus 8.5.12 für CVE-2026-109618 / CVE-2026-109619).
-FROM php:8.6.0-fpm-bookworm AS runtime
+# PHP 8.6.1 (Sicherheitsrelease vom 17.12.2026, enthält auch die Korrekturen früherer Releases).
+FROM php:8.6.1-fpm-bookworm AS runtime
 
 # Release-Stand (wird von der CI auf den Git-Tag gesetzt, z. B. "v1.4.2";
 # bei allen anderen Builds "dev"). Wird im Footer angezeigt und für die
